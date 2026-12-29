@@ -23,7 +23,7 @@ for (const [t, w] of [
 ]) same('started: ' + t, await read('#started', t), w);
 for (const [t, w] of [
   ['You can come on Friday morning.', '2027-01-01'], ['Tomorrow after 3:00 in the afternoon.', '2026-12-30'], ['The day after tomorrow.', '2026-12-31'], ['January 5.', '2027-01-05'], ['January five', '2027-01-05'], ['January twenty first is good.', '2027-01-21'],
-  ['The 5th of January.', '2027-01-05'], ['1/12', '2027-01-12'], ['Next Friday.', ['2027-01-01', '2027-01-08']], ['Friday or Monday.', ['2027-01-01', '2027-01-04']], ['In three days.', '2027-01-01'], ['Yesterday.', 'none'], ['Any time.', 'none'], ['Tuesday', '2027-01-05'],
+  ['The 5th of January.', '2027-01-05'], ['1/12', '2027-01-12'], ['Next Friday.', ['2027-01-01', '2027-01-08']], ['Friday or Monday.', ['2027-01-01', '2027-01-04']], ['In three days.', '2027-01-01'], ['The day after Thursday.', '2027-01-01'], ['The day before Saturday.', '2027-01-01'], ['The day after Sunday.', '2027-01-04'], ['Not Wednesday, Friday.', '2027-01-01'], ['Yesterday.', 'none'], ['Any time.', 'none'], ['Tuesday', '2027-01-05'],
 ]) same('visit: ' + t, await read('#visit', t), w);
 for (const [t, w] of [['It is in the kitchen.', 'Kitchen'], ['Kitchen', 'Kitchen'], ["It's in the bathroom, near the toilet.", 'Bathroom'], ['The bedroom.', 'Bedroom'], ['Not the kitchen, the bathroom.', 'Bathroom'], ['The living room.', 'Living room'], ['The washing machine in the laundry room.', 'Shared area'],
   ['I like pizza.', ['Kitchen', 'Bathroom', 'Bedroom', 'Living room', 'Shared area']]]) same('room: ' + t, await read('#room', t), w);

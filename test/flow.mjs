@@ -31,7 +31,8 @@ const tests = {
     assert.equal(f.entry, 'yes'); assert.equal(f.contact, 'text');
     const y = new Date(); y.setDate(y.getDate() - 1); assert.equal(new Date(f.started + 'T12:00').toDateString(), y.toDateString());
     assert.equal(new Date(f.visit + 'T12:00').getDay(), 5);
-    assert.ok((await signed()).some((x) => /^Friday, /.test(x)), 'the avatar signs the date that will be written, not the sentence');
+    assert.ok((await signed()).includes('The day after Thursday.'), 'the avatar signs the date that will be written, not the sentence');
+    assert.ok(!(await signed()).some((x) => /friday/i.test(x)), 'the avatar never signs FRIDAY as one sign');
     assert.ok(!(await p.page.evaluate(() => document.querySelector('#receipt').offsetHeight)), 'the form was not submitted');
     assert.equal((await t.log()).filter((x) => x.at === 'call').length, 1, 'one call for the whole form');
     assert.deepEqual(p.errors, []);
@@ -87,7 +88,7 @@ const tests = {
     await p.page.evaluate(() => SampleSigner.play('yes')); // any movement; the script says "No, that is wrong."
     await p.until((r) => r.querySelector('.stage').dataset.view === 'answer', 20000);
     assert.equal(await p.value('#visit'), '');
-    await p.says('Friday, ', 30000); await p.says('Sign YES or NO', 20000);
+    await p.says('Friday, ', 30000); await p.says('Sign YES or NO', 20000); assert.match((await signed()).at(-1), /^The date is \w+ \d+\.$/);
     await p.page.evaluate(() => SampleSigner.play('yes'));
     await p.says('Written', 20000);
     assert.equal(new Date(await p.value('#visit') + 'T12:00').getDay(), 5);
@@ -123,7 +124,7 @@ const tests = {
     await p.says('Sign YES or NO', 40000); await p.done();
   },
   async 'drop: the network dies while signing, it comes back'() {
-    await t.script({ answers: [S('lost'), S('The sink is leaking.')] });
+    await t.script({ answers: [S('The sink is leaking.')] });
     const p = await visit(t); await answerASL(p, '#problem');
     await p.says('I see you signing', 15000);
     await t.cause({ type: 'drop' });
@@ -139,6 +140,14 @@ const tests = {
     await t.cause({ type: 'end', reason: 'worker_error', code: 'internal_error' });
     await p.says('Trying again', 10000); await p.says('The sink is leaking');
     await p.says('Sign YES or NO', 25000); await p.done();
+  },
+  async 'slow line: it says the video is blurry, and is not sure'() {
+    await t.script({ answers: [S('The sink is leaking.', 0.99)] });
+    const p = await visit(t);
+    await p.page.evaluate(() => { let n = 0; RTCPeerConnection.prototype.getStats = async () => new Map([['o', { type: 'outbound-rtp', kind: 'video', timestamp: (n += 1500), bytesSent: n * 4, frameHeight: 240, qualityLimitationReason: 'bandwidth' }]]); });
+    await answerASL(p, '#problem');
+    await p.says('Your video is blurry', 20000); await p.shot('slow');
+    await p.says('Not sure about this', 25000); await p.done();
   },
   async 'credits run out before, and during'() {
     await t.script({ mint: { status: 402, code: 'insufficient_credits' } });

@@ -19,7 +19,7 @@ export function sessionConfig({ avatar, model, watch } = {}) {
     avatar: AVATARS.includes(avatar) ? avatar : 'v2-subject-2',
     background: 'transparent',
     quality: 'fast',
-    bitrate: 2500000,
+    bitrate: 1500000, // plenty for one person on a plain background, and it leaves room for the camera going up
     fps: 25,
     // The avatar must sign back exactly what will be written in the form, so it may not shorten it.
     discourse_management: false,

@@ -92,16 +92,17 @@ class Fake {
   async begin() {
     if (this.item) return;
     const item = (this.item = eid('item_')); this.auto = true;
+    this.since = performance.now();
     await sleep(700);
     if (this.item !== item) return; // too short to be signing
-    this.line = post('/mock/read', {});
-    const a = await this.line, words = (a.text || '').split(' ');
+    const a = await post('/mock/read', { peek: true }), words = (a.text || '').split(' ');
     // Real sessions start with guesses like these, so the page has to cope with them.
     for (const g of a.guesses || ['Captioned by aslcaptions.com', words.slice(0, 2).join(' '), words.slice(0, 4).join(' '), words.slice(0, 7).join(' '), a.text]) { await sleep(330); if (this.item !== item) return; this.emit('slr.transcript.delta', { item_id: item, model: 'iris.5.glimpse', text: g, segments: [] }); }
   }
   async end() {
     const item = this.item; if (!item) return; this.item = null; this.auto = false;
-    const a = this.line ? await this.line : { text: '', confidence: null }; this.line = null; await sleep(500);
+    // A blip of under a second is not an answer, and does not use one up.
+    const a = performance.now() - this.since > 1000 ? await post('/mock/read', {}) : { text: '', confidence: null }; await sleep(500);
     const parts = a.segments || (a.text ? [a.text] : []);
     this.emit('slr.transcript.done', { item_id: item, model: 'iris.5.glance', text: a.text, confidence: a.confidence, segments: parts.map((text, i) => ({ id: eid('seg_'), start: i * 2, end: i * 2 + 2, text })) });
     this.emit('usage.update', { usage: { input_seconds: 4 } });

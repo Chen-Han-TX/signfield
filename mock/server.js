@@ -118,7 +118,7 @@ export function startMock({ port = 8788 } = {}) {
         return send(200, job);
       }
       if (p === '/mock/answer') { const b = JSON.parse(raw); calls.get(b.id)?.answer(b.sdp); return send(200, {}); }
-      if (p === '/mock/read') { const a = script.answers.shift() || { text: 'I need help.', confidence: 0.5 }; log.push({ at: 'read', text: a.text }); return send(200, a); }
+      if (p === '/mock/read') { const none = { text: 'I need help.', confidence: 0.5 }; if (JSON.parse(raw || '{}').peek) return send(200, script.answers[0] || none); const a = script.answers.shift() || none; log.push({ at: 'read', text: a.text }); return send(200, a); }
       if (p === '/mock/note') { log.push(JSON.parse(raw)); return send(200, {}); }
       if (p.startsWith('/clips/')) return await sendFile(req, res, path.join(here, '..', 'public', 'clips', path.basename(p)));
       if (p === '/mock/worker.html') return await sendFile(req, res, path.join(here, 'worker.html'));

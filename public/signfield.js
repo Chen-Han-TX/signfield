@@ -96,10 +96,24 @@
   const fromIso = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };
   const sayDate = (d) => `${WEEKDAYS[d.getDay()].replace(/^./, (c) => c.toUpperCase())}, ${MONTHS[d.getMonth()].replace(/^./, (c) => c.toUpperCase())} ${d.getDate()}`;
 
+  /**
+   * How the avatar signs a date back. Two short sentences, because the reader understood those best when
+   * we had it read Sign-Speak's own avatar (see STATUS.md). FRIDAY needs care: slg.3.md signs it with a hand
+   * that looks like WEDNESDAY, on all three avatars. So a Friday is "the day after Thursday" here,
+   * and any other Friday is fingerspelled, F-R-I, just before it goes to the avatar (see Call.sign).
+   */
+  const signDate = (d) => {
+    const [day, date] = sayDate(d).split(', ');
+    return `${d.getDay() === 5 ? 'The day after Thursday' : `The day is ${day}`}. The date is ${date}.`;
+  };
+  const spellFriday = (t) => t.replace(/\bFridays?\b/gi, 'F-R-I');
+
   /** Returns the dates a sentence could mean, best first. More than one means: ask. */
   function readDates(text, { now = new Date(), min = null, max = null, past = false } = {}) {
     const today = startOfDay(now);
-    const t = ' ' + digits(tidy(text)).toLowerCase().replace(/[,.!?]/g, ' ').replace(/\s+/g, ' ') + ' ';
+    const t = (' ' + digits(tidy(text)).toLowerCase().replace(/[,.!?]/g, ' ').replace(/\s+/g, ' ') + ' ')
+      .replace(/ (?:not|no) (?:on )?(?:sun|mon|tues|wednes|thurs|fri|satur)day /g, ' ') // "not Wednesday, Friday"
+      .replace(/ (?:the )?day (after|before) (sun|mon|tues|wednes|thurs|fri|satur)day /g, (_, way, day) => ` ${WEEKDAYS[(WEEKDAYS.findIndex((n) => n.startsWith(day)) + (way === 'after' ? 1 : 6)) % 7]} `);
     const found = [];
     const add = (d) => { if (d && !Number.isNaN(+d) && !found.some((x) => +x === +d)) found.push(d); };
     let m;
@@ -199,7 +213,7 @@
     }
     if (field.kind === 'date') {
       const { dates, outside } = readDates(t, { now, min: field.min, max: field.max, past: field.past });
-      const as = (d) => ({ value: iso(d), show: sayDate(d), say: sayDate(d) + '.' });
+      const as = (d) => ({ value: iso(d), show: sayDate(d), say: signDate(d) });
       if (dates.length === 1) return as(dates[0]);
       if (dates.length > 1) return { choices: dates.map(as) };
       return { none: outside ? `${sayDate(outside)} is not a day you can pick here.` : 'I did not see a day. Sign a day, like “Friday” or “January 5”.' };
@@ -350,11 +364,11 @@
     receive(m) {
       switch (m.type) {
         case 'session.waiting': this.set('waiting', m.queue_position ?? m.session?.queue_position ?? null); clearTimeout(this.guard); break;
-        case 'session.admitted': clearTimeout(this.guard); this.set('live'); this._ok(); break;
+        case 'session.admitted': clearTimeout(this.guard); clearInterval(this.meter); this.meter = setInterval(() => this.measure(), 1500); this.set('live'); this._ok(); break;
         case 'sign_activity_detection.activity': this.on('activity', m.state); break;
         case 'slr.transcript.delta': this.on('guess', m); break;
         case 'slr.transcript.done': this.on('answer', m); break;
-        case 'slg.render.started': if (this.job) { this.job.got += letters(m.text); this.job.live = true; this.arm(9000); this.job.onsentence(m.text); } break;
+        case 'slg.render.started': if (this.job) { this.job.got += letters(m.text); this.job.live = true; this.arm(9000); this.job.onsentence(m.text.replace(/\bF-R-I\b/g, 'Friday')); } break;
         case 'slg.render.done':
           if (!this.job) break;
           if (m.status === 'canceled' || this.job.got >= this.job.want * 0.9) this.finish(m.status === 'canceled' ? 'canceled' : 'done');
@@ -368,8 +382,25 @@
     arm(ms) { clearTimeout(this.job.timer); const job = this.job; job.timer = setTimeout(() => { if (this.job === job) this.finish('late'); }, ms); }
     finish(how) { const job = this.job; this.job = null; clearTimeout(job.timer); setTimeout(() => job.ok(how), how === 'done' ? 250 : 0); }
 
+    /** On a slow line the browser shrinks the camera picture until the signing is a blur. Say so, do not guess. */
+    async measure() {
+      if (!this.camera?.enabled) { this.last = null; return; }
+      const all = await this.pc.getStats().catch(() => null);
+      for (const x of all?.values() || []) {
+        if (x.type !== 'outbound-rtp' || x.kind !== 'video') continue;
+        const was = this.last; this.last = { at: x.timestamp, bytes: x.bytesSent };
+        if (!was || x.timestamp <= was.at) return;
+        const kbps = ((x.bytesSent - was.bytes) * 8) / (x.timestamp - was.at);
+        const blurry = x.qualityLimitationReason === 'bandwidth' && (kbps < 150 || x.frameHeight < 300);
+        this.blur = blurry ? (this.blur || 0) + 1 : 0;
+        if (this.blurry !== this.blur >= 2) { this.blurry = this.blur >= 2; this.on('blurry', this.blurry); }
+        return;
+      }
+    }
+
     /** Signs the sentences. Resolves 'done', 'canceled' or 'late' (the avatar did not come in time). */
     async sign(list, onsentence = () => {}) {
+      list = list.map(spellFriday);
       if (this.job) { this.send({ type: 'slg.cancel' }); this.finish('canceled'); }
       return new Promise((ok) => {
         this.job = { ok, onsentence, got: 0, want: letters(list.join('')) };
@@ -387,7 +418,7 @@
     close() {
       if (this.state === 'closed') return;
       this.state = 'closed';
-      for (const t of [this.guard, this.lost, this.limit]) clearTimeout(t);
+      for (const t of [this.guard, this.lost, this.limit, this.meter]) clearTimeout(t);
       if (this.job) this.finish('canceled');
       this.hangup();
       if (this.pc) { this.pc.onconnectionstatechange = this.pc.onicecandidate = null; this.pc.close(); }
@@ -633,6 +664,7 @@
     .acts button:hover,.choice:hover{box-shadow:inset 0 0 0 2px var(--ink)} .acts button.go:hover{background:#2c3840}
     footer{border-top:1px solid var(--line);padding:8px 18px 10px;font-size:14px;line-height:1.35;color:#39434a;display:flex;gap:9px;align-items:baseline}
     footer::before{content:"";flex:none;width:10px;height:10px;border:2px solid #4b555a;border-radius:50%}
+    footer b{display:block;width:fit-content;margin-top:3px;background:var(--check);color:var(--ink);padding:1px 6px}
     footer[data-on]{color:var(--ink);font-weight:600} footer[data-on]::before{background:#d92d20;border-color:#d92d20}
     :focus-visible{outline:3px solid #0b57d0;outline-offset:2px} h2:focus{outline:0}
     [data-tone=ask]{--tone:var(--ask)} [data-tone=answer]{--tone:#d5dbdd} [data-tone=check]{--tone:var(--check)}
@@ -791,6 +823,7 @@
     connect(watch = false) {
       if (this.call && this.call.state !== 'closed' && (watch || !this.call.watch)) return this.call;
       this.call?.close();
+      this.blurry = false;
       const call = (this.call = new Call({ watch }));
       call.setCamera(this.sendTrack || null);
       this.shutter = null;
@@ -814,6 +847,7 @@
       if (type === 'failed') return this.lineFailed(a);
       if (type === 'shaky') return this.status('wait', 'Weak connection');
       if (type === 'steady') return this.resumeChip();
+      if (type === 'blurry') { this.blurry = a; return this.lights(); }
       if (type === 'activity') return this.activity(a);
       if (type === 'guess') return this.guess(a);
       if (type === 'answer') return this.answered(a);
@@ -906,9 +940,13 @@
       if (this.sendTrack) this.sendTrack.enabled = on;
       this.sharing = Boolean(on && this.sendTrack);
       if (!on) { this.eye?.rest(); if (this.shutter) this.shut(true); }
+      this.lights();
+    }
+    lights() {
       if (!this.foot) return;
       this.foot.toggleAttribute('data-on', this.sharing);
-      this.foot.textContent = (this.stream && cfg.cameraName ? cfg.cameraName + ' ' : '') + (this.sharing ? 'Camera on. Video is going to Sign-Speak to be read.' : this.stream ? 'Camera paused. No video is being sent.' : 'Camera off.');
+      const text = (this.stream && cfg.cameraName ? cfg.cameraName + ' ' : '') + (this.sharing ? 'Camera on. Video is going to Sign-Speak to be read.' : this.stream ? 'Camera paused. No video is being sent.' : 'Camera off.');
+      this.foot.replaceChildren(h('span', {}, text, this.sharing && this.blurry && h('b', { role: 'status' }, 'Slow connection. Your video is blurry, so I may read it wrong.')));
       this.mirror.hidden = !this.stream;
     }
 
@@ -1022,7 +1060,7 @@
     tell(step) { document.dispatchEvent(new CustomEvent('signfield:turn', { detail: { step, field: this.field.el, part: this.slot } })); }
     /** Opens and closes one stretch of signing. */
     watchFor(still) {
-      this.eye.watch(() => { if (this.sharing && !this.hand) this.startReading(12); }, (ms) => { if (!this.hand) this.shut(ms < 350); }, still);
+      this.eye.watch(() => { if (this.sharing && !this.hand) this.startReading(20); }, (ms) => { if (!this.hand) this.shut(ms < 350); }, still);
     }
     startReading(preroll) {
       if (this.shutter || this.call?.state !== 'live' || this.waiting?.some((x) => !x.ignore)) return;
@@ -1089,7 +1127,7 @@
       if (this.now !== 'answer') return;
       if (!text) return this.missed();
       const got = interpret(this.field, text);
-      const piece = { said: text, seg: m.segments?.length === 1 ? m.segments[0].id : null, unsure: typeof m.confidence === 'number' && m.confidence < cfg.unsureBelow };
+      const piece = { said: text, seg: m.segments?.length === 1 ? m.segments[0].id : null, unsure: this.blurry || (typeof m.confidence === 'number' && m.confidence < cfg.unsureBelow) };
       if (got.none) { this.misses++; return this.answer(this.slot).then(() => { this.status('bad', 'Sign again'); this.body.replaceChildren(h('p', {}, 'I read: “' + text + '”'), h('p', { role: 'alert' }, got.none)); }); }
       if (got.choices) return this.pick(text, got.choices, piece);
       if (got.free && !this.field.isName) {
@@ -1172,7 +1210,7 @@
       if (v === 'yes') return this.accept(true);
       if (v === 'no') { if (this.pieces.length === 1) return this.redo(null); this.status('turn', 'Which part is wrong?'); return this.note('Which part is wrong? Pick it below'); }
       this.status('turn', 'Sign YES or NO');
-      if (text) this.caption.replaceChildren(h('small', {}, 'I read: “' + text + '”'), 'Sign YES or NO, or press a button.');
+      if (text && sure) this.caption.replaceChildren(h('small', {}, 'I read: “' + text + '”'), 'Sign YES or NO, or press a button.');
     }
 
     redo(i) {

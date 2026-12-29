@@ -28,7 +28,7 @@ export async function setup({ env = {} } = {}) {
     browser, worker, url: `http://localhost:${site.port}`,
     script: (s) => post('/mock/script', s), patch: (s) => post('/mock/patch', s), cause: (j) => post('/mock/do', j),
     log: () => fetch(base + '/mock/log').then((r) => r.json()),
-    async why() { return JSON.stringify({ worker: await worker.evaluate(() => [...live.values()].map((f) => ({ state: f.state, bright: f.bright | 0, diff: f.lastDiff, reading: Boolean(f.item), admitted: f.admitted, pc: f.pc?.connectionState }))).catch((e) => e.message), log: (await this.log()).slice(-6) }); },
+    async why() { return JSON.stringify({ worker: await worker.evaluate(() => [...live.values()].map((f) => ({ state: f.state, bright: f.bright | 0, diff: f.lastDiff, reading: Boolean(f.item), admitted: f.admitted, pc: f.pc?.connectionState }))).catch((e) => e.message), log: (await this.log()).slice(-14) }); },
     async clean() { for (const c of this.open || []) await c.close().catch(() => {}); this.open?.clear(); await worker.reload({ waitUntil: 'domcontentloaded' }); },
     async stop() { await browser.close(); mock.server.close(); site.server.close(); mock.server.closeAllConnections(); site.server.closeAllConnections(); },
   };
