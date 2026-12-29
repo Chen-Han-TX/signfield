@@ -115,6 +115,8 @@
     const t = (' ' + digits(tidy(text)).toLowerCase().replace(/[,.!?]/g, ' ').replace(/\s+/g, ' ') + ' ')
       .replace(/ (?:not|no) (?:on )?(?:sun|mon|tues|wednes|thurs|fri|satur)day /g, ' ') // "not Wednesday, Friday"
       .replace(/ (?:the )?day (after|before) (sun|mon|tues|wednes|thurs|fri|satur)day /g, (_, way, day) => ` ${WEEKDAYS[(WEEKDAYS.findIndex((n) => n.startsWith(day)) + (way === 'after' ? 1 : 6)) % 7]} `);
+    // A remaining exclusion is not a positive date. Simple corrections were handled above.
+    if (/\b(?:not|never|except|but|cannot|avoid)\b|n['’]t\b/.test(t)) return { dates: [], outside: null };
     const found = [];
     const add = (d) => { if (d && !Number.isNaN(+d) && !found.some((x) => +x === +d)) found.push(d); };
     let m;
