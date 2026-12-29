@@ -179,6 +179,27 @@ const tests = {
     assert.ok((await t.log()).some((x) => x.at === 'hangup'));
     assert.equal(await p.page.evaluate(() => document.activeElement.localName), 'signfield-button', 'focus goes back'); await p.done();
   },
+  async 'another site: one script line, old loud styles, nothing moves'() {
+    await t.script({ answers: [S('I will go to the one on Riverside.'), S('I need large print books.')] });
+    const p = await visit(t, '/library.html', { sample: false });
+    const layout = () => p.page.evaluate(() => JSON.stringify([...document.querySelectorAll('input,select,textarea,td,button,p')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); })));
+    const withIt = await layout();
+    assert.equal(await p.page.evaluate(() => document.querySelectorAll('signfield-button').length), 5, 'name, email, branch, borrow, notes; not the password');
+    await p.shot('library');
+    await p.page.evaluate(() => document.querySelectorAll('signfield-button').forEach((b) => { b.style.setProperty('display', 'none', 'important'); }));
+    assert.equal(await layout(), withIt, 'the page looks the same with and without SignField');
+    await p.page.evaluate(() => document.querySelectorAll('signfield-button').forEach((b) => b.style.removeProperty('display')));
+    await p.page.addScriptTag({ url: 'sample-signer.js' });
+    await p.page.evaluate(() => { SampleSigner.on(); document.addEventListener('signfield:turn', (e) => { if (e.detail.step === 'answer') setTimeout(() => SampleSigner.play('room'), 1500); }); });
+    await answerASL(p, '#b');
+    await p.says('Which branch will you use?'); await p.says('Riverside', 30000); await p.says('This is what I read', 20000); await p.shot('library-check'); await p.press('Yes, write it');
+    assert.equal(await p.value('#b'), 'Riverside'); assert.deepEqual(p.errors, []); await p.done();
+  },
+  async 'spelled words: it says typing is safer'() {
+    await t.script({});
+    const p = await visit(t); await p.open('#who'); await p.says('Spelled names are often read wrong'); await p.says('Your turn next', 15000); await p.shot('name'); await p.press('Type it');
+    assert.equal(await p.page.evaluate(() => document.activeElement.id), 'who'); await p.done();
+  },
   async 'keyboard only'() {
     await t.script({});
     const p = await visit(t);
@@ -198,7 +219,8 @@ const tests = {
     const p = await visit(t);
     await p.page.click('button[type=submit]'); await sleep(400);
     await p.page.evaluate(() => document.querySelector('#problem-err signfield-button').shadowRoot.querySelector('button').click());
-    await p.until((r) => /Signing|Done/.test(r?.querySelector('.chip').textContent), 15000); await p.shot('error-asl');
+    await p.until((r) => /Signing/.test(r?.querySelector('.chip').textContent), 15000); await sleep(700); await p.shot('error-asl');
+    await p.until((r) => /Done/.test(r?.querySelector('.chip').textContent), 15000);
     assert.ok((await signed()).includes('Please tell us what is broken.'));
     assert.deepEqual((await t.log()).find((x) => x.at === 'mint').session.modalities, ['slg'], 'no recognition is paid for'); await p.done();
   },

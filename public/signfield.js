@@ -221,6 +221,7 @@
     let v = t;
     if (field.isName) v = v.replace(/^(hi|hello)[,.!]?\s+/i, '').replace(/^(my (full |first |last )?name is|name is|my name|i am|i'm|this is|it is|it's)\s+/i, '').replace(/[.!]+$/, '');
     else if (field.kind === 'line' && sentences(v).length === 1 && v.split(' ').length <= 4) v = v.replace(/\.$/, '');
+    if (field.isName && /^(no|yes|none|hello|hi|name|my name|thank you|good morning)$/i.test(v)) return { none: 'I did not see a name.' };
     return { value: v, show: v, say: field.isName ? `My name is ${v}.` : v, free: true };
   }
 
@@ -373,7 +374,8 @@
       return new Promise((ok) => {
         this.job = { ok, onsentence, got: 0, want: letters(list.join('')) };
         this.arm(15000);
-        for (const text of list) this.send({ type: 'slg.render', text });
+        // The avatar waits for the end of a sentence. Without a full stop it would keep waiting.
+        for (const text of list) this.send({ type: 'slg.render', text: /[.?!]$/.test(text) ? text : text + '.' });
       });
     }
     hush() { if (this.job) { this.send({ type: 'slg.cancel' }); this.finish('canceled'); } }
@@ -391,6 +393,7 @@
       if (this.pc) { this.pc.onconnectionstatechange = this.pc.onicecandidate = null; this.pc.close(); }
     }
   }
+  const spelledOut = (f) => (f.kind === 'tel' ? 'Signed numbers' : f.kind === 'email' ? 'Signed email addresses' : f.isName ? 'Spelled names' : null);
   const letters = (t) => String(t).replace(/[^a-z0-9]/gi, '').length;
 
   /* ------------------------------------------------------------------ *
@@ -575,7 +578,7 @@
     @media (forced-colors:active){button,i{border-color:ButtonText}}`;
 
   const PANEL_CSS = `
-    :host{all:initial;--ink:#101418;--paper:#fff;--line:#c4cacd;--soft:#eef1f1;--ask:#8fc9c1;--check:#f2c14e;--bad:#b3261e;
+    :host{all:initial;--ink:#101418;--paper:#fff;--line:#c4cacd;--soft:#eef1f1;--ask:#8fc9c1;--check:#f2c14e;--bad:#b3261e;--bar:34px;
       position:fixed;z-index:2147483000;right:0;top:0;bottom:0;width:min(440px,100vw);display:block;font:400 17px/1.4 ${FONT};color:var(--ink)}
     :host([hidden]){display:none}
     *{box-sizing:border-box}
@@ -591,15 +594,15 @@
     h2 small{display:block;font-size:15px;font-weight:500;letter-spacing:0;margin-top:3px;color:#39434a}
     .stage{position:relative;flex:1 1 300px;min-height:210px;background:var(--tone);overflow:hidden;border-block:2px solid var(--ink)}
     .stage canvas,.stage video{display:block}
-    .main{position:absolute;inset:0;width:100%;height:100%}
+    .main{position:absolute;left:0;top:var(--bar);width:100%;height:calc(100% - var(--bar))}
     video{transform:scaleX(-1);object-fit:cover;background:#22292d}
-    .pip{position:absolute;right:10px;top:10px;width:116px;height:92px;border:2px solid var(--ink);background:var(--tone);z-index:2}
-    .stage[data-view=answer]{display:flex;flex-direction:column;background:var(--ask)}
+    .pip{position:absolute;right:10px;top:calc(var(--bar) + 10px);width:116px;height:92px;border:2px solid var(--ink);background:var(--tone);z-index:2}
+    .stage[data-view=answer]{display:flex;flex-direction:column;padding-top:var(--bar);background:var(--ask)}
     [data-view=answer] canvas{position:static;flex:1 1 0;min-height:96px;width:100%;height:auto;border:0;background:none}
     [data-view=answer] video{position:static;flex:0 1 auto;width:100%;height:auto;min-height:0;max-height:calc(100% - 96px);object-fit:contain;border-top:2px solid var(--ink)}
     [data-view=answer] .caption{position:static;background:var(--ink)}
-    .again{position:absolute;right:10px;top:10px;z-index:2;width:96px;min-height:40px;border:2px solid var(--ink);background:#fff;font:600 13px/1.1 ${FONT};color:var(--ink);cursor:pointer;padding:4px}
-    .chip{position:absolute;left:10px;top:10px;z-index:3;margin:0;max-width:calc(100% - 150px);display:flex;align-items:center;gap:8px;background:var(--ink);color:#fff;padding:8px 12px;font-size:16px;font-weight:600;line-height:1.2}
+    .again{position:absolute;right:10px;top:calc(var(--bar) + 10px);z-index:2;width:96px;min-height:40px;border:2px solid var(--ink);background:#fff;font:600 13px/1.1 ${FONT};color:var(--ink);cursor:pointer;padding:4px}
+    .chip{position:absolute;left:0;right:0;top:0;height:var(--bar);z-index:3;margin:0;display:flex;align-items:center;gap:9px;background:var(--ink);color:#fff;padding:0 18px;white-space:nowrap;font-size:16px;font-weight:600;line-height:1.2}
     .chip::before{content:"";flex:none;width:12px;height:12px;background:#9aa4a9}
     .chip[data-s=turn]::before{background:#fff;border-radius:50%}
     .chip[data-s=signing]::before{background:#ff5a4d;border-radius:50%}
@@ -639,7 +642,15 @@
       .body{padding:12px 14px 0} .acts{padding:10px 14px} footer{padding:7px 14px 9px;font-size:13px}
       li{font-size:13px}
     }
-    @media (max-height:640px){h2{font-size:19px;padding:7px 14px}.stage{min-height:150px}.acts button{min-height:46px}.caption{font-size:17px;padding:7px 14px}}
+    @media (max-height:640px){
+      header{min-height:38px} h2{font-size:17px;padding:6px 14px;text-wrap:pretty}
+      .stage{flex:1 1 130px;min-height:130px} .body{flex:0 0 auto;max-height:36%;padding-top:8px} .body p{margin-bottom:6px} .body p.quiet{font-size:14px;line-height:1.3}
+      .row{margin-bottom:4px} .row strong{font-size:18px}
+      :host{--bar:25px} .chip{font-size:14px;padding:0 14px}
+      .pip{width:84px;height:66px;top:33px;right:8px} .again{top:33px;right:8px;width:84px;min-height:36px}
+      .acts{gap:8px;padding:8px 14px} .acts button{min-height:44px;font-size:16px;padding:6px 8px}
+      .caption{font-size:17px;padding:6px 14px} footer{font-size:12px;line-height:1.3;padding:5px 14px 6px}
+    }
     @media (forced-colors:active){.stage,.pip,.row{border-color:CanvasText}.chip::before{forced-color-adjust:none}}`;
 
   function root(host, css) {
@@ -744,7 +755,7 @@
       if (!(await this.whenLive(run))) return;
       this.status('avatar', 'Signing');
       this.playLive();
-      const how = await this.call.sign(sentences(this.text), (s) => { this.caption.textContent = s; });
+      const how = await this.call.sign(sentences(this.text), (s) => { this.caption.textContent = letters(s) === letters(this.text) ? '' : s; });
       if (run === this.run && how !== 'canceled') this.status('done', how === 'late' ? 'The avatar is slow. Try again.' : 'Done');
       this.touch();
     }
@@ -933,9 +944,9 @@
     /* ---- step 1: the question ---- */
 
     askActions() {
-      const typed = this.field.kind === 'tel' || this.field.kind === 'email';
-      if (typed) {
-        this.body.replaceChildren(h('p', { class: 'quiet' }, this.field.kind === 'tel' ? 'Signed numbers are often read wrong. Typing is safer here.' : 'Signed email addresses are often read wrong. Typing is safer here.'));
+      const spelled = spelledOut(this.field);
+      if (spelled) {
+        this.body.replaceChildren(h('p', { class: 'quiet' }, `${spelled} are often read wrong. Typing is safer here.`));
         return this.actions(['Type it', () => this.typeInstead(), 'go'], ['Sign it', () => this.answer(), ''], ['Watch again', () => this.ask(true), 'wide']);
       }
       if (!this.stream) this.body.replaceChildren(h('p', { class: 'quiet' }, 'Your camera video goes to Sign-Speak, a sign language AI company, to be turned into English. This page does not save it.'));
@@ -972,7 +983,7 @@
       }
       this.status('done', 'Your turn next');
       this.touch();
-      if (this.stream && auto && f.kind !== 'tel' && f.kind !== 'email') this.answer(this.slot);
+      if (this.stream && auto && !spelledOut(f)) this.answer(this.slot);
     }
 
     /* ---- step 2: the person signs ---- */
@@ -1145,7 +1156,7 @@
         if (run !== this.run) return;
         at = Math.min(at + 1, parts.length - 1);
         this.status('avatar', 'This is what I read');
-        this.caption.textContent = parts.length > 1 || text !== this.pieces[0].text ? text : '';
+        this.caption.textContent = parts.length > 1 || letters(text) !== letters(this.pieces[0].text) ? text : '';
         this.rows.forEach((r, i) => r.toggleAttribute('data-now', i === parts[at].row));
       });
       if (run !== this.run || how === 'canceled') return;
@@ -1159,7 +1170,7 @@
     hearVerdict(text, sure = true) {
       const v = sure ? yesOrNo(text) : null;
       if (v === 'yes') return this.accept(true);
-      if (v === 'no') { if (this.pieces.length === 1) return this.redo(null); this.status('turn', 'Which part is wrong?'); return this.note('Press “Sign this part again” next to the part that is wrong.'); }
+      if (v === 'no') { if (this.pieces.length === 1) return this.redo(null); this.status('turn', 'Which part is wrong?'); return this.note('Which part is wrong? Pick it below'); }
       this.status('turn', 'Sign YES or NO');
       if (text) this.caption.replaceChildren(h('small', {}, 'I read: “' + text + '”'), 'Sign YES or NO, or press a button.');
     }

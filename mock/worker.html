@@ -48,7 +48,12 @@ class Fake {
     if (!this.admitted) return this.emit('error', { error: { code: 'session_waiting', message: 'Still waiting' }, fatal: false }, m.event_id);
     if (m.type === 'slr.start') { this.emit('slr.started', {}, m.event_id); this.begin(); }
     if (m.type === 'slr.stop') { this.emit('slr.stopped', {}, m.event_id); this.end(); }
-    if (m.type === 'slg.render') { if (!m.text || m.text.length > 10000) return this.emit('error', { error: { code: 'invalid_parameter', param: 'text' }, fatal: false }, m.event_id); (this.lines ??= []).push(...[...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(m.text)].map((s) => s.segment.trim()).filter(Boolean)); this.sign(); }
+    if (m.type === 'slg.render') { if (!m.text || m.text.length > 10000) return this.emit('error', { error: { code: 'invalid_parameter', param: 'text' }, fatal: false }, m.event_id); 
+      // Like the real thing: words with no full stop are held until the rest of the sentence comes.
+      const parts = [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(((this.held || '') + ' ' + m.text).trim())].map((s) => s.segment.trim()).filter(Boolean);
+      this.held = /[.?!]$/.test(parts.at(-1)) ? '' : parts.pop();
+      (this.lines ??= []).push(...parts); this.sign();
+    }
     if (m.type === 'slg.cancel') { this.lines = []; if (this.playing) { this.emit('slg.render.done', { item_id: this.playing, status: 'canceled' }); this.playing = null; } this.emit('slg.canceled', {}, m.event_id); }
   }
   async sign() {
