@@ -43,7 +43,7 @@
   const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, twentieth: 20, thirtieth: 30 };
 
   // The recognizer sometimes "reads" caption credits when there is little to see. These are never answers.
-  const CREDITS = /[^.!?]*\b(caption(s|ed|ing)?\s+by|aslcaptions|signcaption|subtitles?\s+by|music playing|thanks for watching)\b[^.!?]*(\.com)?[.!?]*/gi;
+  const CREDITS = /[^.!?]*\b(caption(s|ed|ing)?\s+by|aslcaptions|signcaption|subtitles?\s+by|music playing|thanks for watching|thank you for watching|you can (also )?(call|text) 1-8\d\d)\b[^.!?]*(\.com)?[.!?]*/gi;
   // Half-finished guesses can come out rude. A finished answer is never censored: it is the person's own words.
   const RUDE = /\b(f+u+c+k\w*|shit\w*|bitch\w*|asshole\w*|cunt\w*|dick)\b/i;
 
@@ -208,7 +208,7 @@
     if (field.kind === 'choice') {
       const ranked = scoreOptions(t, field.options);
       const [a, b] = ranked;
-      if (a && a.score >= 0.5 && (!b || a.score - b.score >= 0.25)) return { value: a.value, show: a.label, say: a.label };
+      if (a && a.score > 0.55 && (!b || a.score - b.score >= 0.25)) return { value: a.value, show: a.label, say: a.label };
       const maybe = ranked.filter((o) => o.score > 0.2).slice(0, 4);
       return { choices: (maybe.length > 1 ? maybe : field.options).map((o) => ({ value: o.value, show: o.label, say: o.label })) };
     }
@@ -1135,7 +1135,10 @@
       // The recognizer makes up a sentence even when nobody signs. Without a sign of signing, let it go.
       const real = !one || one.hand || one.seen || (one.ms > 1800 && m.confidence >= 0.8);
       const text = real || this.now === 'check' ? tidy(m.text) : '';
-      if (!real && this.now === 'answer') return this.resumeChip(), this.stage.removeAttribute('data-hot');
+      if (!real && this.now === 'answer') {
+        this.stage.removeAttribute('data-hot');
+        return one.ms > 3200 ? this.missed() : this.resumeChip(); // long enough to have been signing: say it was not read
+      }
       if (this.now === 'check' && this.sharing) return this.hearVerdict(text, !(m.confidence < cfg.unsureBelow));
       if (this.now !== 'answer') return;
       if (!text) return this.missed();

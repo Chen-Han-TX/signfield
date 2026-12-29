@@ -12,6 +12,10 @@ That line adds an ASL button to each field of a form. Press it, and:
 2. **You sign.** You answer in ASL, to your camera.
 3. **Check.** The avatar signs back what was understood, and the words are shown too. Say yes, and the field is filled. Say no, and you sign again: the whole answer, or only the sentence that was wrong.
 
+![Three screens from a live session on a phone-size page. First: the avatar signs back "The kitchen sink is leaking, and there is water on the floor." Second: it read "You can come on Monday." Third: after a NO and a new answer, it read "The day after Thursday." and shows Friday, January 1.](media/sign-back.png)
+
+*A live session. The person in the small picture is a sample signer: an avatar, not a person. It signed "Friday", SignField read "Monday" and signed that back, the signer said NO and signed it another way.*
+
 SignField never writes a value you have not confirmed, and it never submits a form.
 
 Built for the Sign-Speak IRIS 5 Hackathon, December 2026. All of it is new work.
@@ -89,7 +93,7 @@ All on the real API on December 29 and 30, 2026, from one computer on a slow lon
 | Avatar starts signing after being asked | 1.0 to 4.0 s |
 | Final reading after the signing stops | 0.8 to 5 s |
 | Connecting | 5 to 30 s. The question plays from a clip meanwhile |
-| Cost of one answered field, with sign-back | about 0.2 to 0.35 credits |
+| Cost of one answered field, with sign-back | about 0.15 to 0.35 credits |
 
 "You can come on ___." signed by the avatar, read once each by `iris.5.view` from a file:
 
@@ -99,7 +103,7 @@ All on the real API on December 29 and 30, 2026, from one computer on a slow lon
 | Friday, on each of the three avatars | Wednesday, all three | 0.997 or more |
 | F-R-I (fingerspelled) | Friday | 0.995 |
 
-The same Friday clip was read correctly in one of our live sessions. In the frames we looked at, the avatar's hand for FRIDAY and for WEDNESDAY look the same to us. We are not fluent signers, so we cannot say which side is wrong.
+In live sessions the same Friday clip came back as Wednesday most times, once as Monday, and once correctly. In the frames we looked at, the avatar's hand for FRIDAY and for WEDNESDAY look the same to us. We are not fluent signers, so we cannot say which side is wrong.
 
 ## What is not proven
 
@@ -152,7 +156,7 @@ npm install    # puppeteer-core, only for the tests
 npm test       # needs Google Chrome
 ```
 
-- `test/read.mjs`: 83 sentences turned into field values.
+- `test/read.mjs`: 88 checks: sentences turned into field values.
 - `test/server.mjs`: the token server: key never leaks, limits, bad input, Sign-Speak down.
 - `test/flow.mjs`: 20 walks through the page in real Chrome with real WebRTC against the stand-in: a whole form, one sentence signed again, a confident mistake, low confidence, a queue, a dropped line, a slow line, no credits, no camera, keyboard only, another site.
 - `scripts/live.mjs` does the same walk on the real API. It spends credits and always hangs up.
