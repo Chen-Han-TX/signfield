@@ -84,7 +84,7 @@ class Fake {
       for (let i = 0; i < d.length; i += 4) { light += d[i]; if (last) diff += Math.abs(d[i] - last[i]) > 14 ? 1 : 0; }
       this.lastDiff = diff; const dark = light / 1728 < 24, was = this.wasDark; this.wasDark = dark; last = d;
       this.bright = dark ? 0 : light / 1728;
-      if (dark || was || !this.admitted) { hot = 0; if (this.state === 'signing' && dark) cold += 2; } else if (diff > this.limit) { hot++; cold = 0; } else { cold++; hot = Math.max(0, hot - 1); }
+      if (dark || was || !this.admitted) { hot = 0; if (this.state === 'signing' && dark) cold += 2; } else if (diff > this.limit) { hot++; cold = 0; this.moved++; } else { cold++; hot = Math.max(0, hot - 1); }
       if (this.state === 'idle' && hot >= 3) { this.state = 'signing'; cold = 0; this.emit('sign_activity_detection.activity', { state: 'signing' }); if (!this.item && this.session.slr?.sign_activity_detection?.autotrigger) this.begin(); }
       else if (this.state === 'signing' && cold >= 9) { this.state = 'idle'; hot = 0; this.emit('sign_activity_detection.activity', { state: 'idle' }); if (this.auto) this.end(); }
     }, 100);
@@ -92,7 +92,7 @@ class Fake {
   async begin() {
     if (this.item) return;
     const item = (this.item = eid('item_')); this.auto = true;
-    this.since = performance.now();
+    this.moved = 0;
     await sleep(700);
     if (this.item !== item) return; // too short to be signing
     const a = await post('/mock/read', { peek: true }), words = (a.text || '').split(' ');
@@ -101,8 +101,8 @@ class Fake {
   }
   async end() {
     const item = this.item; if (!item) return; this.item = null; this.auto = false;
-    // A blip of under a second is not an answer, and does not use one up.
-    const a = performance.now() - this.since > 1000 ? await post('/mock/read', {}) : { text: '', confidence: null }; await sleep(500);
+    // A twitch is not an answer, and does not use one up.
+    const a = this.moved >= 5 ? await post('/mock/read', {}) : { text: '', confidence: null }; await sleep(500);
     const parts = a.segments || (a.text ? [a.text] : []);
     this.emit('slr.transcript.done', { item_id: item, model: 'iris.5.glance', text: a.text, confidence: a.confidence, segments: parts.map((text, i) => ({ id: eid('seg_'), start: i * 2, end: i * 2 + 2, text })) });
     this.emit('usage.update', { usage: { input_seconds: 4 } });

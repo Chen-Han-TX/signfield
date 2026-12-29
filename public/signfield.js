@@ -98,9 +98,10 @@
 
   /**
    * How the avatar signs a date back. Two short sentences, because the reader understood those best when
-   * we had it read Sign-Speak's own avatar (see STATUS.md). FRIDAY needs care: slg.3.md signs it with a hand
-   * that looks like WEDNESDAY, on all three avatars. So a Friday is "the day after Thursday" here,
-   * and any other Friday is fingerspelled, F-R-I, just before it goes to the avatar (see Call.sign).
+   * we had it read Sign-Speak's own avatar (see STATUS.md). FRIDAY needs care: the hand slg.3.md makes for
+   * it is hard to tell from WEDNESDAY, on all three avatars, and it was mostly read as WEDNESDAY. So here a
+   * Friday is "the day after Thursday", and any other Friday is fingerspelled, F-R-I, just before it goes to
+   * the avatar (see Call.sign).
    */
   const signDate = (d) => {
     const [day, date] = sayDate(d).split(', ');
@@ -1035,6 +1036,7 @@
       if (!(await this.startCamera()) || run !== this.run) return;
       this.view('answer', 'answer');
       this.steadyGuess = steadyGuess();
+      this.lastGuess = '';
       if (slot === 'more') this.body.replaceChildren(h('p', { class: 'quiet' }, 'Sign the next part. What you have stays.'));
       else if (slot !== null && this.pieces[slot]) this.body.replaceChildren(h('p', { class: 'quiet' }, 'Sign only this part again. The rest stays.'), h('div', { class: 'row' }, h('strong', {}, this.pieces[slot].text)));
       else if (again) this.note('Please sign that again.');
@@ -1077,8 +1079,10 @@
       if (!one) return;
       this.shutter = null;
       clearTimeout(one.timer);
+      clearTimeout(one.still);
       one.ignore = ignore;
-      one.ms = performance.now() - one.at;
+      one.end = performance.now();
+      one.ms = one.end - one.at;
       (this.waiting ||= []).push(one);
       this.call?.send({ type: 'slr.stop' });
       if (ignore) { if (this.sharing) { this.stage.removeAttribute('data-hot'); this.resumeChip(); } return; }
@@ -1107,7 +1111,12 @@
       if (this.now !== 'answer' || !this.sharing) return;
       this.touch();
       const t = this.steadyGuess(m.text);
-      if (t) this.caption.replaceChildren(h('small', {}, 'Reading so far'), t);
+      if (!t || t === this.lastGuess) return;
+      this.lastGuess = t;
+      this.caption.replaceChildren(h('small', {}, 'Reading so far'), t);
+      // Some people never sit quite still. When nothing new has been read for a while, the answer is over.
+      const one = this.shutter;
+      if (one) { clearTimeout(one.still); one.still = setTimeout(() => { if (this.shutter === one && !one.hand) this.shut(); }, 8000); }
     }
     missed() {
       this.misses++;
@@ -1115,6 +1124,10 @@
     }
 
     answered(m) {
+      // Readings come back in order. But a blip we chose to ignore sometimes gets no reading at all,
+      // and then a clear reading that comes late belongs to the real signing after it.
+      const [first, next] = this.waiting || [];
+      if (first?.ignore && next && !next.ignore && performance.now() - first.end > 3000 && m.confidence >= cfg.unsureBelow) this.waiting.shift();
       const one = this.waiting?.shift();
       if (one?.ignore) return;
       clearTimeout(this.slow);

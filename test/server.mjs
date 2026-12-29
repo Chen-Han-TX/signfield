@@ -1,5 +1,6 @@
 // The token service on its own, with a pretend Sign-Speak behind it.
 import { createHandler, memoryStore, sessionConfig } from '../server/handler.js';
+import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 let seen = [], reply = () => null, credits = 5, clock = Date.UTC(2026, 11, 30, 3, 0, 5);
 const fetchFake = async (url, init = {}) => {
@@ -45,6 +46,17 @@ const checks = {
     assert.equal((await ask(h, '/api/feedback', { segment_id: 'seg_12345', rating: 'meh' })).status, 400);
     assert.equal((await ask(h, '/api/feedback', { segment_id: 'seg_12345', rating: 'bad' })).status, 201);
     assert.deepEqual(JSON.parse(seen.at(-1).init.body), { segment_id: 'seg_12345', rating: 'bad' });
+  },
+  async 'npm run demo starts, and works without a key'() {
+    const { SIGN_SPEAK_API_KEY, ...env } = process.env;
+    const child = spawn(process.execPath, [new URL('../server/node.js', import.meta.url).pathname, '--mock'], { env: { ...env, PORT: '18787', MOCK_PORT: '18788' } });
+    try {
+      for (let i = 0; i < 50 && !(await fetch('http://localhost:18787/api/health').catch(() => null))?.ok; i++) await new Promise((r) => setTimeout(r, 100));
+      const r = await fetch('http://localhost:18787/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      assert.match((await r.json()).client_secret.value, /^s8k_cs_/);
+      const clip = await fetch('http://localhost:18787/clips/problem.mp4', { headers: { Range: 'bytes=0-9' } });
+      assert.equal(clip.status, 206); assert.equal((await clip.arrayBuffer()).byteLength, 10);
+    } finally { child.kill(); }
   },
   async 'unknown paths and methods'() { const h = make(); assert.equal((await ask(h, '/api/x')).status, 404); assert.equal((await ask(h, '/api/session', {}, {}, 'GET')).status, 405); assert.equal((await ask(h, '/api/health', {}, {}, 'GET')).status, 200); },
 };

@@ -7,12 +7,21 @@
 // Script it with POST /mock/script. See test/flow.mjs for examples.
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sendFile } from '../server/node.js';
+import { sendFile } from '../server/files.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const id = (p) => p + randomUUID().replace(/-/g, '');
+
+// Without camera permission Chrome hides this computer's address behind a random name, xxxx.local.
+// Looking that name up fails on some networks. Both ends of the call are on this computer, so say where it is.
+// A VPN's own address does not loop back, so take a real network card first.
+const localAddress = () => {
+  const all = Object.entries(os.networkInterfaces()).flatMap(([name, list]) => list.filter((a) => a.family === 'IPv4' && !a.internal).map((a) => ({ name, at: a.address })));
+  return (all.find((a) => !/tun|tap|ppp|wg|docker|bridge|veth|vmnet/i.test(a.name)) || all[0])?.at || '127.0.0.1';
+};
 
 const DEFAULT_ANSWERS = [
   { text: 'The kitchen sink is leaking and there is water on the floor.', confidence: 0.97 },
@@ -57,6 +66,7 @@ export function startMock({ port = 8788 } = {}) {
     const fail = (status, code, message = code, param = null) => send(status, { error: { type: 'invalid_request_error', code, message, param }, request_id: id('req_') });
     if (req.method === 'OPTIONS') return send(204, null);
     let raw = ''; for await (const c of req) raw += c;
+    if (raw.includes('.local')) raw = raw.replace(/[\w-]+\.local\b/g, localAddress()); // see below
     const bearer = (req.headers.authorization || '').replace('Bearer ', '');
     const p = url.pathname;
     try {

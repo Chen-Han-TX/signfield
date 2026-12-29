@@ -239,7 +239,7 @@ for (const [name, fn] of Object.entries(tests)) {
   if (only && !name.includes(only)) continue;
   ran++; await t.script({});
   const at = Date.now();
-  try { await fn(); console.log(`ok   ${name}  (${((Date.now() - at) / 1000).toFixed(0)} s)`); } catch (e) { bad++; console.log(`FAIL ${name}\n     ${e.message.slice(0, 700).replaceAll('\n', '\n     ')}`); }
+  try { let stop; await Promise.race([fn(), new Promise((_, no) => { stop = setTimeout(() => no(new Error('Chrome stopped answering')), 300000); })]).finally(() => clearTimeout(stop)); console.log(`ok   ${name}  (${((Date.now() - at) / 1000).toFixed(0)} s)`); } catch (e) { bad++; console.log(`FAIL ${name}\n     ${e.message.slice(0, 700).replaceAll('\n', '\n     ')}`); }
   if (bad > failed) { failed = bad; for (const c of t.open) for (const g of await c.pages()) console.log('     sample: ' + JSON.stringify(await g.evaluate(() => window.SampleSigner?.state).catch((e) => e.message))); console.log('     why: ' + await t.why()); }
   await t.clean();
 }
