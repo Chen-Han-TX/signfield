@@ -39,6 +39,10 @@ for (const t of ['-3', 'two or three', 'one hundred', '.5', '2.5']) {
   same('number: ' + t, await page.evaluate((s) => SignField.read.interpret({ kind: 'number' }, s).value ?? null, t), t === '2.5' ? '2.5' : null);
 }
 
+for (const t of ['February 29, 2027', '2/29/2027', 'February 29, 2028']) {
+  same('calendar: ' + t, await page.evaluate((s) => SignField.read.interpret({ kind: 'date' }, s).value ?? null, t), t.endsWith('2028') ? '2028-02-29' : null);
+}
+
 const verdict = (t) => page.evaluate((x) => SignField.read.yesOrNo(x), t);
 for (const [t, w] of [['Yes.', 'yes'], ["That's it.", 'yes'], ['Yes, that is right.', 'yes'], ["That's right.", 'yes'], ['Correct.', 'yes'], ['No.', 'no'], ['No, that is wrong.', 'no'], ["That's not right.", 'no'], ['Yes, but Monday.', null], ['Right now.', null], ['Yes or no?', 'no'], ['Yes, no.', 'no'], ['', null], ['The sink is leaking.', null], ['Yes, but the heater in my bedroom is broken too.', null], ['Right now I am at home with my dog.', null]]) same('verdict: ' + t, await verdict(t), w);
 

@@ -121,6 +121,10 @@
     const add = (d) => { if (d && !Number.isNaN(+d) && !found.some((x) => +x === +d)) found.push(d); };
     let m;
     if ((m = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t))) add(new Date(+m[1], m[2] - 1, +m[3]));
+    const exact = (year, month, day) => {
+      const d = new Date(year, month, day);
+      return d.getFullYear() === year && d.getMonth() === month && d.getDate() === day ? d : null;
+    };
     const near = (month, day) => {
       const opts = [-1, 0, 1].map((y) => new Date(today.getFullYear() + y, month, day)).filter((d) => d.getMonth() === month);
       const fit = opts.filter((d) => (past ? d <= today : d >= today));
@@ -128,10 +132,10 @@
     };
     for (const x of t.matchAll(/ (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (?:the )?(\d{1,2})(?: (\d{4}))? /g)) {
       const mo = MONTHS.findIndex((n) => n.startsWith(x[1]));
-      if (+x[2] >= 1 && +x[2] <= 31) add(x[3] ? new Date(+x[3], mo, +x[2]) : near(mo, +x[2]));
+      if (+x[2] >= 1 && +x[2] <= 31) add(x[3] ? exact(+x[3], mo, +x[2]) : near(mo, +x[2]));
     }
     for (const x of t.matchAll(/ (\d{1,2}) (?:of )?(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[a-z]* /g)) add(near(MONTHS.findIndex((n) => n.startsWith(x[2])), +x[1]));
-    if ((m = / (\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))? /.exec(t)) && +m[1] <= 12 && +m[2] <= 31) add(m[3] ? new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], m[1] - 1, +m[2]) : near(m[1] - 1, +m[2]));
+    if ((m = / (\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))? /.exec(t)) && +m[1] <= 12 && +m[2] <= 31) add(m[3] ? exact(+m[3] < 100 ? 2000 + +m[3] : +m[3], m[1] - 1, +m[2]) : near(m[1] - 1, +m[2]));
     if (!found.length) {
       if (/ day before yesterday /.test(t)) add(addDays(today, -2));
       else if (/ yesterday | last night /.test(t)) add(addDays(today, -1));
