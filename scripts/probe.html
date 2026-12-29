@@ -1,0 +1,54 @@
+<!doctype html><meta charset=utf-8><video id=remote autoplay muted playsinline></video><script>
+const T0=performance.now(); const t=()=>((performance.now()-T0)/1000).toFixed(2); const log=(...a)=>console.log(t(),...a);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+window.run=async(secret,plan)=>{
+  const cv=document.createElement('canvas');cv.width=640;cv.height=480;const g=cv.getContext('2d');
+  const clip=document.createElement('video');clip.muted=true;clip.playsInline=true;
+  const load=n=>new Promise((r,j)=>{clip.onloadeddata=r;clip.onerror=()=>j(new Error('clip '+n));clip.src='/'+n;clip.load();});
+  if(plan.idle){await load(plan.idle);clip.loop=true;clip.play();}
+  const draw=()=>{g.fillStyle='#8f908f';g.fillRect(0,0,640,480);if(clip.videoWidth){const s=Math.max(640/clip.videoWidth,480/clip.videoHeight);const w=clip.videoWidth*s,h=clip.videoHeight*s;g.drawImage(clip,(640-w)/2,(480-h)/2,w,h);}};
+  setInterval(draw,33);const cam=cv.captureStream(30).getVideoTracks()[0];
+  let ice=secret.ice_servers;if(plan.ice){ice=ice.map(x=>({...x,urls:[].concat(x.urls).filter(u=>new RegExp(plan.ice).test(u))})).filter(x=>x.urls.length);log('ice used',JSON.stringify(ice.map(x=>x.urls)));}
+  const pc=new RTCPeerConnection({iceServers:ice,iceTransportPolicy:plan.relay?'relay':'all'});const ev=pc.createDataChannel('sign-speak-events');
+  const waiters=[];const seen=[];
+  ev.onmessage=e=>{const m=JSON.parse(e.data);seen.push(m);const c={...m};delete c.event_id;delete c.client_event_id;if(m.type==='slr.transcript.delta')log('delta',JSON.stringify(m.text));else log(m.type,JSON.stringify(c).slice(0,420));for(const w of [...waiters])if(w.f(m)){waiters.splice(waiters.indexOf(w),1);w.r(m);}};
+  const wait=(ty,ms)=>new Promise(r=>{const w={f:m=>ty.includes(m.type),r};waiters.push(w);setTimeout(()=>{const i=waiters.indexOf(w);if(i>=0){waiters.splice(i,1);log('TIMEOUT waiting',ty.join());r(null);}},ms);});
+  const send=o=>ev.send(JSON.stringify({event_id:crypto.randomUUID(),...o}));
+  const rv=document.getElementById('remote');pc.ontrack=e=>{log('track',e.track.kind);if(e.track.kind==='video')rv.srcObject=new MediaStream([e.track]);};
+  rv.onresize=()=>log('avatar video',rv.videoWidth+'x'+rv.videoHeight);
+  pc.onconnectionstatechange=()=>{log('pc',pc.connectionState);if(pc.connectionState==='disconnected'){window.dead=true;for(const w of waiters.splice(0))w.r(null);}};
+  pc.addTransceiver('audio');pc.addTransceiver(cam,{direction:'sendrecv',streams:[new MediaStream([cam])]});
+  if(plan.maxBitrate){const sn=pc.getSenders().find(x=>x.track&&x.track.kind==='video');const pr=sn.getParameters();if(!pr.encodings||!pr.encodings.length)pr.encodings=[{}];pr.encodings[0].maxBitrate=plan.maxBitrate;await sn.setParameters(pr).catch(e=>log('params',e.message));}
+  const base='https://api.sign-speak.com';let url=null;const pend=[];const auth={Authorization:'Bearer '+secret.client_secret.value};
+  const trickle=()=>{if(!url||!pend.length)return;const by=new Map();let done=false;for(const c of pend.splice(0)){if(!c||!c.candidate){done=true;continue;}if(!by.has(c.sdpMid))by.set(c.sdpMid,[]);by.get(c.sdpMid).push('a='+c.candidate);}const L=[];for(const[mid,cs]of by){const k=pc.getTransceivers().find(x=>x.mid===mid)?.receiver.track.kind??'audio';L.push(`m=${k} 9 UDP/TLS/RTP/SAVPF 0`,`a=mid:${mid}`,...cs);}if(done)L.push('a=end-of-candidates');fetch(url,{method:'PATCH',headers:{...auth,'Content-Type':'application/trickle-ice-sdpfrag'},body:L.join('\r\n')+'\r\n'}).then(r=>r.status!==204&&log('trickle',r.status));};
+  pc.onicecandidate=({candidate})=>{pend.push(candidate);trickle();};
+  const admitted=wait(['session.admitted'],60000);
+  await pc.setLocalDescription(await pc.createOffer());log('offer sent');
+  const res=await fetch(base+'/v1/realtime/calls',{method:'POST',headers:{...auth,'Content-Type':'application/sdp'},body:pc.localDescription.sdp});
+  log('answer',res.status);if(res.status!==201){log(await res.text());return;}
+  url=new URL(res.headers.get('Location'),base).href;await window.gotCall(url);await pc.setRemoteDescription({type:'answer',sdp:await res.text()});trickle();
+  const snap=async n=>{const c=document.createElement('canvas');c.width=rv.videoWidth||1;c.height=rv.videoHeight||1;c.getContext('2d').drawImage(rv,0,0);await window.saveFrame(n+'.png',c.toDataURL('image/png'));};
+  // motion meter on the avatar
+  const mc=document.createElement('canvas');mc.width=80;mc.height=80;const mg=mc.getContext('2d',{willReadFrequently:true});let last=null;window.moving=0;
+  setInterval(()=>{if(!rv.videoWidth)return;mg.drawImage(rv,0,0,80,80);const d=mg.getImageData(0,0,80,80).data;if(last){let s=0;for(let i=0;i<d.length;i+=4)s+=Math.abs(d[i]-last[i]);window.moving=s/6400;}last=d;},100);
+  let pb=0,ps=0;setInterval(async()=>{const st=await pc.getStats();let o={};st.forEach(r=>{if(r.type==='candidate-pair'&&r.nominated){const l=st.get(r.localCandidateId),q=st.get(r.remoteCandidateId);o.pair=(l?.candidateType+'/'+l?.protocol+'/'+(l?.relayProtocol||'')+' -> '+q?.candidateType);o.rtt=r.currentRoundTripTime;o.outKbps=Math.round((r.availableOutgoingBitrate||0)/1000);}if(r.type==='outbound-rtp'&&r.kind==='video'){o.sent=Math.round((r.bytesSent-ps)*8/5000)+'kbps';ps=r.bytesSent;o.res=r.frameWidth+'x'+r.frameHeight+'@'+r.framesPerSecond;o.lim=r.qualityLimitationReason;}if(r.type==='remote-inbound-rtp'&&r.kind==='video'){o.outLoss=r.fractionLost;}if(r.type==='inbound-rtp'&&r.kind==='video'){o.recv=Math.round((r.bytesReceived-pb)*8/5000)+'kbps';pb=r.bytesReceived;o.lost=r.packetsLost+'/'+r.packetsReceived;o.freeze=r.freezeCount;o.dec=r.decoderImplementation;}});log('STATS',JSON.stringify(o));},5000);
+  if(!await admitted)return;
+  let rec=null;if(plan.record){await sleep(500);const chunks=[];rec=new MediaRecorder(rv.srcObject,{mimeType:'video/webm',videoBitsPerSecond:6e6});rec.ondataavailable=e=>chunks.push(e.data);rec.done=new Promise(r=>rec.onstop=async()=>{const b=new Blob(chunks);const f=new FileReader();f.onload=async()=>{await window.saveFrame('avatar.webm',f.result);r();};f.readAsDataURL(b);});rec.start();window.recT=performance.now();}
+  let n=0;
+  for(const s of plan.steps){
+    if(window.dead)break;
+    if(s.sleep){await sleep(s.sleep);}
+    if(s.render){const a=performance.now();const st=wait(['slg.render.started'],30000),dn=wait(['slg.render.done'],60000);send({type:'slg.render',text:s.render});log('>> render',JSON.stringify(s.render));
+      if(await st)log('   REC',window.recT?((performance.now()-window.recT)/1000).toFixed(2):'-','   started',(''),'   started after',((performance.now()-a)/1000).toFixed(2)+'s');let k=0;const iv=setInterval(()=>{if(k<12)snap('r'+n+'_'+String(k++).padStart(2,'0'));},s.every||100000);await dn;log('   RECEND',window.recT?((performance.now()-window.recT)/1000).toFixed(2):'-','   done after',((performance.now()-a)/1000).toFixed(2)+'s');clearInterval(iv);n++;}
+    if(s.play){clip.loop=false;await load(s.play);const dn=wait(['slr.transcript.done'],s.wait||15000);if(s.manual){send({type:'slr.start'});await sleep(300);}
+      log('>> play',s.play,'expect',JSON.stringify(s.expect));const a=performance.now();await clip.play();await new Promise(r=>clip.onended=r);log('   clip ended',((performance.now()-a)/1000).toFixed(2)+'s');const e=performance.now();
+      if(s.idleAfter){await load(s.idleAfter);clip.loop=true;clip.play();}
+      if(s.manual){await sleep(250);send({type:'slr.stop'});}
+      const m=await dn;if(m)log('   RESULT',JSON.stringify({expect:s.expect,got:m.text,conf:m.confidence,after_clip_end_s:+((performance.now()-e)/1000).toFixed(2)}));}
+    if(s.send)send(s.send);
+    if(s.snap)await snap(s.snap);
+  }
+  if(rec){rec.stop();await rec.done;}
+  await fetch(url,{method:'DELETE',headers:auth}).then(r=>log('client hangup',r.status));pc.close();
+};
+</script>

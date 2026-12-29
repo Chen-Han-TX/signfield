@@ -1,0 +1,124 @@
+<!doctype html><meta charset="utf-8"><title>SignField mock worker</title>
+<script>
+// Plays the Sign-Speak worker: answers calls, watches the camera for movement, "reads" the next line of
+// the script, and plays a pre-recorded avatar clip for any text. Event names and fields follow docs/realtime.md.
+const eid = (p = 'evt_') => p + crypto.randomUUID().replaceAll('-', '');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const post = (p, b) => fetch(p, { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+const live = new Map();
+const CLIPS = ['problem', 'room', 'started', 'visit', 'entry'];
+
+class Fake {
+  constructor(job) { Object.assign(this, { id: job.id, session: job.session, queue: job.queue || [], admitted: false, early: [] }); }
+  emit(type, more = {}, to = null) { if (this.ch?.readyState === 'open') this.ch.send(JSON.stringify({ type, event_id: eid(), client_event_id: to, ...more })); }
+  about() { return { id: this.id, object: 'realtime.session', status: this.admitted ? 'active' : 'waiting', created_at: Math.floor(Date.now() / 1000), expires_at: null, config: this.session }; }
+  async take(job) {
+    const pc = (this.pc = new RTCPeerConnection());
+    this.canvas = Object.assign(document.createElement('canvas'), { width: 688, height: 1024 });
+    this.g = this.canvas.getContext('2d');
+    this.clip = Object.assign(document.createElement('video'), { muted: true, playsInline: true, src: '/clips/entry.mp4' });
+    this.clip.onloadeddata = () => { if (!this.playing) this.clip.currentTime = 0; };
+    this.paint = setInterval(() => { if (this.clip.readyState > 1) this.g.drawImage(this.clip, 0, 0, 688, 1024); }, 40);
+    pc.ondatachannel = (e) => { if (e.channel.label !== 'sign-speak-events') return; this.ch = e.channel; this.ch.onmessage = (m) => this.hear(m.data); if (this.ch.readyState === 'open') this.open(); else this.ch.onopen = () => this.open(); };
+    pc.ontrack = (e) => { if (e.track.kind === 'video') this.eye(e.track); };
+    await pc.setRemoteDescription({ type: 'offer', sdp: job.sdp });
+    const tx = pc.getTransceivers().find((t) => t.receiver.track.kind === 'video');
+    tx.direction = 'sendrecv';
+    await tx.sender.replaceTrack(this.canvas.captureStream(25).getVideoTracks()[0]);
+    await pc.setLocalDescription(await pc.createAnswer());
+    if (pc.iceGatheringState !== 'complete') await Promise.race([sleep(1500), new Promise((r) => { pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); })]);
+    for (const f of this.early.splice(0)) this.candidates(f);
+    await post('/mock/answer', { id: this.id, sdp: pc.localDescription.sdp });
+  }
+  candidates(frag) {
+    if (!this.pc?.remoteDescription) return this.early.push(frag);
+    let mid = null;
+    for (const l of frag.split('\r\n')) { if (l.startsWith('a=mid:')) mid = l.slice(6); else if (l.startsWith('a=candidate')) this.pc.addIceCandidate({ candidate: l.slice(2), sdpMid: mid }).catch(() => {}); }
+  }
+  async open() {
+    this.emit('session.created', { session: this.about() });
+    for (const n of this.queue) { this.emit('session.waiting', { queue_position: n, session: this.about() }); await sleep(900); }
+    await sleep(150);
+    this.admitted = true;
+    this.emit('session.admitted', { session: this.about() });
+  }
+  hear(raw) {
+    let m; try { m = JSON.parse(raw); } catch { return this.emit('error', { error: { type: 'invalid_request_error', code: 'invalid_event', message: 'Not JSON' }, fatal: false }); }
+    if (!m.type || !m.event_id) return this.emit('error', { error: { code: 'invalid_event', message: 'type and event_id are required' }, fatal: false });
+    if (!this.admitted) return this.emit('error', { error: { code: 'session_waiting', message: 'Still waiting' }, fatal: false }, m.event_id);
+    if (m.type === 'slr.start') { this.emit('slr.started', {}, m.event_id); this.begin(); }
+    if (m.type === 'slr.stop') { this.emit('slr.stopped', {}, m.event_id); this.end(); }
+    if (m.type === 'slg.render') { if (!m.text || m.text.length > 10000) return this.emit('error', { error: { code: 'invalid_parameter', param: 'text' }, fatal: false }, m.event_id); (this.lines ??= []).push(...[...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(m.text)].map((s) => s.segment.trim()).filter(Boolean)); this.sign(); }
+    if (m.type === 'slg.cancel') { this.lines = []; if (this.playing) { this.emit('slg.render.done', { item_id: this.playing, status: 'canceled' }); this.playing = null; } this.emit('slg.canceled', {}, m.event_id); }
+  }
+  async sign() {
+    if (this.busy) return; this.busy = true;
+    while (this.lines.length) {
+      await sleep(350); // real sessions take 1 to 4 seconds here
+      const text = this.lines.shift(); if (!text) break;
+      const item = (this.playing = eid('item_'));
+      this.n = (this.n || 0) + 1;
+      this.clip.src = `/clips/${CLIPS[this.n % CLIPS.length]}.mp4`; this.clip.loop = true; this.clip.play().catch(() => {});
+      this.emit('slg.render.started', { item_id: item, text });
+      post('/mock/note', { at: 'signed', text });
+      await sleep(Math.min(3200, 500 + text.split(' ').length * 160));
+      this.clip.pause();
+      if (this.playing === item) { this.emit('slg.render.done', { item_id: item, status: 'completed' }); this.emit('usage.update', { usage: { input_seconds: 2 } }); this.playing = null; }
+    }
+    this.busy = false;
+  }
+  // Watches for movement, the way Sign Activity Detection does.
+  eye(track) {
+    const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: new MediaStream([track]) }); v.play().catch(() => {});
+    const c = Object.assign(document.createElement('canvas'), { width: 48, height: 36 }), g = c.getContext('2d', { willReadFrequently: true });
+    let last = null, hot = 0, cold = 0; this.limit = 40; this.state = 'idle';
+    this.look = setInterval(() => {
+      if (v.readyState < 2) return;
+      g.drawImage(v, 0, 0, 48, 36);
+      const d = g.getImageData(0, 0, 48, 36).data; let diff = 0, light = 0;
+      for (let i = 0; i < d.length; i += 4) { light += d[i]; if (last) diff += Math.abs(d[i] - last[i]) > 14 ? 1 : 0; }
+      const dark = light / 1728 < 24, was = this.wasDark; this.wasDark = dark; last = d;
+      this.bright = dark ? 0 : light / 1728;
+      if (dark || was || !this.admitted) { hot = 0; if (this.state === 'signing' && dark) cold += 2; } else if (diff > this.limit) { hot++; cold = 0; } else { cold++; hot = Math.max(0, hot - 1); }
+      if (this.state === 'idle' && hot >= 4) { this.state = 'signing'; cold = 0; this.emit('sign_activity_detection.activity', { state: 'signing' }); if (!this.item && this.session.slr?.sign_activity_detection?.autotrigger) this.begin(); }
+      else if (this.state === 'signing' && cold >= 9) { this.state = 'idle'; hot = 0; this.emit('sign_activity_detection.activity', { state: 'idle' }); if (this.auto) this.end(); }
+    }, 100);
+  }
+  async begin() {
+    if (this.item) return;
+    const item = (this.item = eid('item_')); this.auto = true;
+    this.line = post('/mock/read', {});
+    const a = await this.line, words = (a.text || '').split(' ');
+    // Real sessions start with guesses like these, so the page has to cope with them.
+    for (const g of a.guesses || ['Captioned by aslcaptions.com', words.slice(0, 2).join(' '), words.slice(0, 4).join(' '), words.slice(0, 7).join(' '), a.text]) { await sleep(330); if (this.item !== item) return; this.emit('slr.transcript.delta', { item_id: item, model: 'iris.5.glimpse', text: g, segments: [] }); }
+  }
+  async end() {
+    const item = this.item; if (!item) return; this.item = null; this.auto = false;
+    const a = await this.line; await sleep(500);
+    const parts = a.segments || (a.text ? [a.text] : []);
+    this.emit('slr.transcript.done', { item_id: item, model: 'iris.5.glance', text: a.text, confidence: a.confidence ?? 0.9, segments: parts.map((text, i) => ({ id: eid('seg_'), start: i * 2, end: i * 2 + 2, text })) });
+    this.emit('usage.update', { usage: { input_seconds: 4 } });
+  }
+  stop(reason, code) {
+    if (code) this.emit('error', { error: { type: 'api_error', code, message: code }, fatal: true });
+    if (reason) this.emit('session.ended', { reason });
+    this.drop(150);
+  }
+  drop(ms = 0) { clearInterval(this.paint); clearInterval(this.look); setTimeout(() => this.pc?.close(), ms); live.delete(this.id); }
+}
+
+(async () => {
+  for (;;) {
+    try {
+      const job = await (await fetch('/mock/next')).json();
+      const last = [...live.values()].at(-1);
+      if (job.type === 'offer') { const f = new Fake(job); live.set(job.id, f); f.take(job); }
+      if (job.type === 'candidates') live.get(job.id)?.candidates(job.frag);
+      if (job.type === 'hangup') live.get(job.id)?.stop('hung_up');
+      if (job.type === 'drop') last?.drop();                       // the network dies
+      if (job.type === 'end') last?.stop(job.reason, job.code);   // the server ends the session
+      if (job.type === 'reload') location.reload();
+    } catch { await sleep(500); }
+  }
+})();
+</script>

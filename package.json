@@ -1,0 +1,16 @@
+{
+  "name": "signfield",
+  "version": "1.0.0",
+  "description": "Answer any web form in ASL, and see your answer signed back before anything is written.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "node server/node.js",
+    "demo": "node server/node.js --mock",
+    "test": "node test/read.mjs && node test/server.mjs && node test/flow.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0"
+  }
+}

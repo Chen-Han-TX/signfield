@@ -1,0 +1,14 @@
+{
+  "avatar": "v2-subject-2",
+  "clips": {
+    "problem": "What is broken? Tell us what you see.",
+    "room": "Which room is it in?",
+    "started": "When did it start?",
+    "visit": "Which day can we come to fix it?",
+    "entry": "Can we come in if you are not home?",
+    "contact": "How should we contact you? Text message, email, or video call?",
+    "phone": "What is your phone number?",
+    "name": "What is your name?",
+    "apartment": "Which apartment do you live in?"
+  }
+}

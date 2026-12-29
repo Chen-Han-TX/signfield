@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repair request, Tillery Court Apartments</title>
+<meta name="description" content="A demo of SignField: answer a web form in ASL, and see your answer signed back before anything is written.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='%239e3f30' d='M3 3h26v26H3z'/><path fill='%23ffe08a' d='M8 8h6v7H8zM18 18h6v7h-6z'/><path fill='%23f3e9dc' d='M18 8h6v7h-6zM8 18h6v7H8z'/></svg>">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="tillery.css">
+</head>
+<body>
+
+<p class="notice"><b>Demo.</b> Tillery Court is not a real building, and this form sends nothing.
+  <label><input type="checkbox" id="sample"> I do not sign. Let a sample signer answer for me.</label></p>
+<p class="notice mock" id="mock" hidden><b>Offline practice.</b> ASL is not really read here. The answers come from a script.</p>
+
+<header class="top">
+  <div>
+    <p class="name">Tillery Court Apartments</p>
+    <h1>Something broken?<br>Tell the office.</h1>
+    <p class="lead">Type your answers, or press <span class="tag">ASL</span> and sign them.<br>You will see each answer signed back before it is written.</p>
+  </div>
+  <svg id="building" viewBox="0 0 420 330" aria-hidden="true"></svg>
+</header>
+
+<main>
+<form id="form" novalidate>
+  <div class="strip"><h2>Repair request</h2><span>Work order 0417</span></div>
+  <div class="grid">
+    <div class="cell full">
+      <label for="problem">What is broken?</label>
+      <textarea id="problem" name="problem" rows="3" required
+        data-signfield-ask="What is broken? Tell us what you see." data-signfield-clip="clips/problem.mp4" data-sample="problem"></textarea>
+    </div>
+    <div class="cell">
+      <label for="room">Which room is it in?</label>
+      <select id="room" name="room" required data-signfield-clip="clips/room.mp4" data-sample="room">
+        <option value="">Choose a room</option>
+        <option data-signfield-also="sink, stove, oven, fridge">Kitchen</option>
+        <option data-signfield-also="toilet, shower, bath, restroom">Bathroom</option>
+        <option data-signfield-also="where I sleep">Bedroom</option>
+        <option data-signfield-also="front room">Living room</option>
+        <option data-signfield-also="stairs, lobby, laundry room, outside, elevator">Shared area</option>
+      </select>
+    </div>
+    <div class="cell">
+      <label for="started">When did it start?</label>
+      <input type="date" id="started" name="started" required data-signfield-clip="clips/started.mp4" data-sample="started">
+    </div>
+    <div class="cell">
+      <label for="visit">Which day can we come to fix it?</label>
+      <input type="date" id="visit" name="visit" required data-signfield-clip="clips/visit.mp4" data-sample="visit">
+    </div>
+    <fieldset class="cell" data-signfield-clip="clips/entry.mp4" data-sample="entry">
+      <legend>Can we come in if you are not home?</legend>
+      <label><input type="radio" name="entry" value="yes" required data-signfield-also="you can come in, come in when I am not home, use your key"> Yes, come in</label>
+      <label><input type="radio" name="entry" value="no" data-signfield-also="wait until I am home, please wait, do not come in, only when I am home"> No, wait for me</label>
+    </fieldset>
+    <fieldset class="cell full inline" data-signfield-ask="How should we contact you? Text message, email, or video call?" data-signfield-clip="clips/contact.mp4" data-sample="contact">
+      <legend>How should we contact you?</legend>
+      <label><input type="radio" name="contact" value="text" required data-signfield-also="text me, message"> Text message</label>
+      <label><input type="radio" name="contact" value="email" data-signfield-also="email me, mail"> Email</label>
+      <label><input type="radio" name="contact" value="video" data-signfield-also="VRS, video phone, VP, video relay"> Video call</label>
+    </fieldset>
+    <div class="cell">
+      <label for="who">Your name</label>
+      <input type="text" id="who" name="who" autocomplete="name" required data-signfield-ask="What is your name?" data-signfield-clip="clips/name.mp4" data-sample="name">
+    </div>
+    <div class="cell">
+      <label for="phone">Phone number</label>
+      <input type="tel" id="phone" name="phone" autocomplete="tel" data-signfield-ask="What is your phone number?" data-signfield-clip="clips/phone.mp4">
+    </div>
+    <div class="cell full">
+      <label for="unit">Which apartment do you live in?</label>
+      <select id="unit" name="unit" required data-signfield-clip="clips/apartment.mp4"><option value="">Choose, or press a window in the picture</option></select>
+    </div>
+  </div>
+  <div class="send"><button type="submit">Send to the office</button><p>Smell gas or see fire? Go outside and contact 911. Do not use this form.</p></div>
+</form>
+
+<section id="receipt" class="receipt" hidden tabindex="-1" aria-labelledby="receipt-title">
+  <h2 id="receipt-title">Work order 0417</h2>
+  <p id="summary" data-signfield-say></p>
+  <dl id="lines"></dl>
+  <p>This is a demo, so nothing was sent. <button type="button" id="over">Start over</button></p>
+</section>
+</main>
+
+<section class="about">
+  <h2>Put it on any page</h2>
+  <p>SignField is one file. It adds an <span class="tag">ASL</span> button to each field and changes nothing else. Password, card and ID fields are always left out.</p>
+  <pre><code id="snippet">&lt;script src="signfield.js"&gt;&lt;/script&gt;</code></pre>
+  <p>To try it on a site that is not yours, drag this to your bookmarks bar and press it on that site: <a class="mark" id="mark" href="#">SignField</a> Some sites block outside scripts. <a href="library.html">Here is a plain page it works on.</a></p>
+
+  <h3>Why it signs back</h3>
+  <p>Many Deaf people have ASL as a first language and English as a second. A form asks them to write in English. A tool that turns ASL into English text helps, but then they have to proofread English that a machine wrote.</p>
+  <p>In our own test the reader turned “Friday morning” into “Saturday morning” and scored itself 0.98. A score does not catch that. Seeing <i>Saturday</i> signed back does.</p>
+
+  <h3>What it is not for</h3>
+  <p>It is for small daily things: a repair, a haircut, a return, a library card. It does not replace an interpreter. For anything medical, legal, or about losing your home, ask for a qualified human interpreter.</p>
+  <p>The avatar is also a machine, and it can sign a word wrong. That is why the words are always on screen too.</p>
+
+  <h3>Your video</h3>
+  <p>The camera is off until you press “Answer in ASL”. Video goes straight from your browser to <a href="https://www.sign-speak.com">Sign-Speak</a>, only while the red dot shows. This page does not record or keep it.</p>
+</section>
+
+<script src="signfield.js"></script>
+<script src="sample-signer.js"></script>
+<script src="tillery.js"></script>
+</body>
+</html>
