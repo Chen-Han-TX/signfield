@@ -158,7 +158,7 @@ npm test       # needs Google Chrome
 
 - `test/read.mjs`: 88 checks: sentences turned into field values.
 - `test/server.mjs`: the token server: key never leaks, limits, bad input, Sign-Speak down.
-- `test/flow.mjs`: 20 walks through the page in real Chrome with real WebRTC against the stand-in: a whole form, one sentence signed again, a confident mistake, low confidence, a queue, a dropped line, a slow line, no credits, no camera, keyboard only, another site.
+- `test/flow.mjs`: 21 walks through the page in real Chrome with real WebRTC against the stand-in: a whole form, one sentence signed again, a confident mistake, low confidence, a queue, a dropped line, a slow line, no credits, no camera, keyboard only, another site.
 - `scripts/live.mjs` does the same walk on the real API. It spends credits and always hangs up.
 
 ## Licence
