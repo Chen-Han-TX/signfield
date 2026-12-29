@@ -216,6 +216,9 @@
         return { choices: field.options.map((o) => ({ value: o.value, show: o.label, say: o.label })) };
       const ranked = scoreOptions(t, field.options);
       const [a, b] = ranked;
+      // Never turn qualified permission or a conflicting yes/no into an unconditional Yes.
+      if (a && /^yes\b/i.test(a.label) && /\b(?:only|unless|if|but|wait|no)\b/i.test(t))
+        return { choices: field.options.map((o) => ({ value: o.value, show: o.label, say: o.label })) };
       if (a && a.score > 0.55 && (!b || a.score - b.score >= 0.25)) return { value: a.value, show: a.label, say: a.label };
       const maybe = ranked.filter((o) => o.score > 0.2).slice(0, 4);
       return { choices: (maybe.length > 1 ? maybe : field.options).map((o) => ({ value: o.value, show: o.label, say: o.label })) };
