@@ -2,6 +2,8 @@
 
 **SignField lets people answer web forms in ASL, and signs the answer back before anything is written.**
 
+**[Try it](https://signfield.lighter-relay.workers.dev)** (no camera needed: tick "I do not sign") · **[Watch the film, 2:35](https://www.youtube.com/watch?v=WjMID3dQGTM)**
+
 ```html
 <script src="https://your-server/signfield.js"></script>
 ```
