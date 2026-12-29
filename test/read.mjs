@@ -36,7 +36,7 @@ same('a made-up helpline is not an answer', await read('#problem', 'You can also
 same('credits are cut out', await read('#problem', 'The sink leaks. Captioned by aslcaptions.com'), 'The sink leaks.');
 
 const verdict = (t) => page.evaluate((x) => SignField.read.yesOrNo(x), t);
-for (const [t, w] of [['Yes.', 'yes'], ["That's it.", 'yes'], ['Yes, that is right.', 'yes'], ["That's right.", 'yes'], ['Correct.', 'yes'], ['No.', 'no'], ['No, that is wrong.', 'no'], ["That's not right.", 'no'], ['Yes, no.', 'no'], ['', null], ['The sink is leaking.', null], ['Yes, but the heater in my bedroom is broken too.', null], ['Right now I am at home with my dog.', null]]) same('verdict: ' + t, await verdict(t), w);
+for (const [t, w] of [['Yes.', 'yes'], ["That's it.", 'yes'], ['Yes, that is right.', 'yes'], ["That's right.", 'yes'], ['Correct.', 'yes'], ['No.', 'no'], ['No, that is wrong.', 'no'], ["That's not right.", 'no'], ['Yes, but Monday.', null], ['Right now.', null], ['Yes or no?', 'no'], ['Yes, no.', 'no'], ['', null], ['The sink is leaking.', null], ['Yes, but the heater in my bedroom is broken too.', null], ['Right now I am at home with my dog.', null]]) same('verdict: ' + t, await verdict(t), w);
 
 same('noise never shows, agreement does', await page.evaluate(() => { const g = SignField.read.steadyGuess(); return ['Captioned by aslcaptions.com', 'Music playing, ending.', 'fucking two', 'Kitchen.', 'Kitchen.', 'The kitchen is wet.'].map(g); }), [null, null, null, null, 'Kitchen.', 'The kitchen is wet.']);
 

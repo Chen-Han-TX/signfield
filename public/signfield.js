@@ -247,7 +247,9 @@
     const t = words(text).join(' ').replace(/\bthat's\b/g, 'that is').replace(/\bit's\b/g, 'it is');
     if (!t || t.split(' ').length > 6) return null;
     if (NO.test(t) || /\b(not|wrong|no)\b/.test(t)) return 'no';
-    return YES.test(t) ? 'yes' : null;
+    // A positive prefix alone can introduce a correction ("Yes, but Monday").
+    const rest = t.replace(YES, '').trim();
+    return YES.test(t) && (!rest || YES.exec(rest)?.[0] === rest) ? 'yes' : null;
   }
 
   /* ------------------------------------------------------------------ *
