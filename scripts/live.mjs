@@ -44,6 +44,7 @@ try {
     await p.until((r) => /Sign YES|Which one|Is that right/.test(r.querySelector('.chip').textContent), 40000);
     await p.shot(`live-${f}`);
     if (await p.panel((r) => r.querySelector('.stage').dataset.view === 'pick')) { await p.panel((r) => r.querySelector('.choice').click()); await p.says('Sign YES', 30000); }
+    if (flag('no') === f) { await p.page.evaluate(() => SampleSigner.play('no')); console.log(at(), 'signing no'); await p.until((r) => r.querySelector('.stage').dataset.view === 'answer', 25000); await p.until((r) => r.querySelector('.stage').dataset.view === 'check', 60000); console.log(at(), 'READ', JSON.stringify(await p.panel((r) => r.querySelector('.body').innerText.replace(/\n+/g, ' | ')))); await p.says('Sign YES', 30000); await p.shot(`live-${f}-again`); }
     if (flag('sign') && f === fields[0]) { await p.page.evaluate(() => SampleSigner.play('yes')); console.log(at(), 'signing yes'); await p.until((r) => /done|ask/.test(r.querySelector('.stage').dataset.view), 25000).catch((e) => console.log('verdict not taken')); }
     if (await p.panel((r) => r.querySelector('.stage').dataset.view === 'check')) await p.press('Yes, write it');
     console.log(at(), 'WROTE', await p.page.evaluate((n) => document.querySelector('#form').elements[n].value, f));

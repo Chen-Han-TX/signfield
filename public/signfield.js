@@ -454,6 +454,44 @@
     }
   }
 
+  /**
+   * Watches the mirror picture for movement, on this device, ten times a second.
+   * Sign Activity Detection in the live session knows better what signing is, but it says so one or two
+   * seconds late, and it can miss a short YES. So movement opens the shutter, and either one can close it.
+   */
+  class Eye {
+    constructor(video) { this.video = video; this.c = Object.assign(document.createElement('canvas'), { width: 48, height: 36 }); this.g = this.c.getContext('2d', { willReadFrequently: true }); this.floor = 0; }
+    watch(onstart, onstop, still) {
+      this.rest();
+      Object.assign(this, { last: null, settle: 6, hot: 0, moving: false, quiet: 0, began: 0, still });
+      this.timer = setInterval(() => {
+        const n = this.look();
+        if (n === null || this.settle-- > 0) return; // people are still finding their place
+        const busy = n > Math.max(0.016, this.floor * 3);
+        const t = performance.now();
+        if (!this.moving) {
+          this.hot = busy ? this.hot + 1 : 0;
+          if (!busy) this.floor = this.floor * 0.95 + n * 0.05; // a noisy camera raises the bar
+          if (this.hot >= 2) { this.moving = true; this.began = this.quiet = t; onstart(); }
+        } else if (busy) this.quiet = t;
+        else if (t - this.quiet > this.still) { this.moving = false; this.hot = 0; onstop(this.quiet - this.began); }
+      }, 100);
+    }
+    rest() { clearInterval(this.timer); this.timer = null; }
+    /** How much of the picture changed since last time, 0 to 1. */
+    look() {
+      if (this.video.readyState < 2) return null;
+      this.g.drawImage(this.video, 0, 0, 48, 36);
+      const d = this.g.getImageData(0, 0, 48, 36).data, was = this.last;
+      this.last = d;
+      if (!was) return null;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] + d[i + 1] + d[i + 2] - was[i] - was[i + 1] - was[i + 2]) > 42) n++;
+      n /= d.length / 4;
+      return n > 0.7 ? 0 : n; // everything changed at once: that is the light, not a person
+    }
+  }
+
   /* ------------------------------------------------------------------ *
    * 4. Finding fields, and writing to them
    * ------------------------------------------------------------------ */
@@ -648,6 +686,7 @@
         if (e.key === 'Tab' && this.panel.getAttribute('aria-modal') === 'true') this.trap(e);
       });
       this.figure = new Figure(this.canvas);
+      this.eye = new Eye(this.mirror);
       this.clip = Object.assign(document.createElement('video'), { muted: true, playsInline: true, crossOrigin: 'anonymous', preload: 'auto' });
       document.body.append(this.host);
     }
@@ -743,6 +782,8 @@
       this.call?.close();
       const call = (this.call = new Call({ watch }));
       call.setCamera(this.sendTrack || null);
+      this.shutter = null;
+      this.waiting = [];
       call.on = (type, a, b) => { if (this.call === call) this.heard(type, a, b); };
       call.start();
       return call;
@@ -807,7 +848,7 @@
       if (this.now === 'ask' && !this.field.clip) return this.ask();
       if (this.now === 'ask') { this.askActions(); this.status('done', 'Your turn next'); }
     }
-    resumeChip() { if (this.now === 'answer') this.status('turn', 'Your turn'); else if (this.call?.job) this.status('avatar', 'Signing'); else this.status('done', 'Connected'); }
+    resumeChip() { if (this.now === 'answer') this.status('turn', 'Your turn. Sign now'); else if (this.now === 'check' && this.sharing) this.status('turn', 'Sign YES or NO'); else if (this.call?.job) this.status('avatar', 'Signing'); else this.status('done', 'Connected'); }
 
     /** Every sign of life pushes back the automatic hang-up. */
     touch() {
@@ -853,6 +894,7 @@
     share(on) {
       if (this.sendTrack) this.sendTrack.enabled = on;
       this.sharing = Boolean(on && this.sendTrack);
+      if (!on) { this.eye?.rest(); if (this.shutter) this.shut(true); }
       if (!this.foot) return;
       this.foot.toggleAttribute('data-on', this.sharing);
       this.foot.textContent = (this.stream && cfg.cameraName ? cfg.cameraName + ' ' : '') + (this.sharing ? 'Camera on. Video is going to Sign-Speak to be read.' : this.stream ? 'Camera paused. No video is being sent.' : 'Camera off.');
@@ -944,7 +986,8 @@
       if (!(await this.startCamera()) || run !== this.run) return;
       this.view('answer', 'answer');
       this.steadyGuess = steadyGuess();
-      if (slot !== null && this.pieces[slot]) this.body.replaceChildren(h('p', { class: 'quiet' }, 'Sign only this part again. The rest stays.'), h('div', { class: 'row' }, h('strong', {}, this.pieces[slot].text)));
+      if (slot === 'more') this.body.replaceChildren(h('p', { class: 'quiet' }, 'Sign the next part. What you have stays.'));
+      else if (slot !== null && this.pieces[slot]) this.body.replaceChildren(h('p', { class: 'quiet' }, 'Sign only this part again. The rest stays.'), h('div', { class: 'row' }, h('strong', {}, this.pieces[slot].text)));
       else if (again) this.note('Please sign that again.');
       else if (this.misses) this.body.replaceChildren(h('p', { class: 'quiet' }, 'It helps to sign a full sentence, with your face and hands in view, in good light.'));
       this.actions(['Start by hand', () => this.byHand(), ''], ['Type instead', () => this.typeInstead(), '']);
@@ -956,6 +999,9 @@
     listen() {
       this.figure.show(this.playingClip ? this.clip : this.call.video);
       this.share(true);
+      this.hand = false;
+      this.waiting = [];
+      this.watchFor(this.field.kind === 'long' ? 1500 : 1000);
       this.retries = 0;
       this.status('turn', 'Your turn. Sign now');
       this.touch();
@@ -963,24 +1009,50 @@
     }
     /** Lets the page know it is the person's turn. */
     tell(step) { document.dispatchEvent(new CustomEvent('signfield:turn', { detail: { step, field: this.field.el, part: this.slot } })); }
+    /** Opens and closes one stretch of signing. */
+    watchFor(still) {
+      this.eye.watch(() => { if (this.sharing && !this.hand) this.startReading(12); }, (ms) => { if (!this.hand) this.shut(ms < 350); }, still);
+    }
+    startReading(preroll) {
+      if (this.shutter || this.call?.state !== 'live' || this.waiting?.some((x) => !x.ignore)) return;
+      this.shutter = { seen: false, hand: this.hand, at: performance.now() };
+      this.call.send({ type: 'slr.start', preroll_frames: preroll });
+      this.signing(true);
+      // Movement with no signing in it: a person walks by, or fixes the light.
+      this.shutter.timer = setTimeout(() => { if (this.shutter && !this.shutter.seen && !this.hand) this.shut(true); }, 8000);
+      clearTimeout(this.slow);
+    }
+    /** ignore: what comes back is not an answer. */
+    shut(ignore = false) {
+      const one = this.shutter;
+      if (!one) return;
+      this.shutter = null;
+      clearTimeout(one.timer);
+      one.ignore = ignore;
+      one.ms = performance.now() - one.at;
+      (this.waiting ||= []).push(one);
+      this.call?.send({ type: 'slr.stop' });
+      if (ignore) { if (this.sharing) { this.stage.removeAttribute('data-hot'); this.resumeChip(); } return; }
+      this.signing(false);
+    }
     byHand() {
       if (this.call?.state !== 'live') return;
-      if (!this.hand) { this.hand = true; this.call.send({ type: 'slr.start' }); this.signing(true); }
-      else { this.hand = false; this.call.send({ type: 'slr.stop' }); this.signing(false); }
+      if (this.shutter) { this.hand = false; this.shut(); } else { this.hand = true; this.startReading(0); }
     }
     signing(on) {
       this.touch();
       clearTimeout(this.slow);
       this.stage.toggleAttribute('data-hot', on);
       this.status(on ? 'signing' : 'reading', on ? 'I see you signing' : 'Reading your signs');
-      if (this.now === 'answer') this.actions([on ? 'I am done' : 'Start by hand', () => { if (on) { this.hand = true; } this.byHand(); }, on ? 'go' : ''], ['Type instead', () => this.typeInstead(), '']);
-      if (!on) this.slow = setTimeout(() => { if (this.now === 'answer') this.missed(); }, 15000);
+      if (this.now === 'answer') this.actions([on ? 'I am done' : 'Start by hand', () => this.byHand(), on ? 'go' : ''], ['Type instead', () => this.typeInstead(), '']);
+      if (!on) this.slow = setTimeout(() => { this.waiting = []; if (this.now === 'answer') this.missed(); else this.resumeChip(); }, 15000);
     }
+    /** Sign Activity Detection from the live session. */
     activity(state) {
-      if (!this.sharing) return;
+      if (!this.sharing || this.hand) return;
       this.touch();
-      if (this.now === 'check') { if (state === 'signing') this.status('signing', 'I see you signing'); return; }
-      if (this.now === 'answer' && !this.hand) this.signing(state === 'signing');
+      if (state === 'signing') { const last = this.shutter || this.waiting?.at(-1); if (last) last.seen = true; else { this.startReading(45); if (this.shutter) this.shutter.seen = true; } }
+      else if (this.shutter?.seen) this.shut();
     }
     guess(m) {
       if (this.now !== 'answer' || !this.sharing) return;
@@ -994,10 +1066,15 @@
     }
 
     answered(m) {
+      const one = this.waiting?.shift();
+      if (one?.ignore) return;
       clearTimeout(this.slow);
       this.hand = false;
-      const text = tidy(m.text);
-      if (this.now === 'check' && this.sharing) return this.hearVerdict(text);
+      // The recognizer makes up a sentence even when nobody signs. Without a sign of signing, let it go.
+      const real = !one || one.hand || one.seen || (one.ms > 1800 && m.confidence >= 0.8);
+      const text = real || this.now === 'check' ? tidy(m.text) : '';
+      if (!real && this.now === 'answer') return this.resumeChip(), this.stage.removeAttribute('data-hot');
+      if (this.now === 'check' && this.sharing) return this.hearVerdict(text, !(m.confidence < cfg.unsureBelow));
       if (this.now !== 'answer') return;
       if (!text) return this.missed();
       const got = interpret(this.field, text);
@@ -1008,6 +1085,7 @@
         const fresh = [];
         for (const seg of m.segments?.length ? m.segments : [{ id: null, text }]) for (const s of sentences(seg.text)) fresh.push({ ...piece, said: null, seg: seg.id, text: s, say: s });
         if (!fresh.length) return this.missed();
+        if (this.slot === 'more') { this.pieces.push(...fresh); return this.check(fresh); }
         if (this.slot !== null) this.pieces.splice(this.slot, 1, ...fresh.map((p) => ({ ...p, fixes: this.pieces[this.slot]?.seg })));
         else this.pieces = fresh;
         const only = this.slot !== null ? fresh : null;
@@ -1046,7 +1124,7 @@
           many ? h('button', { type: 'button', class: 'link', 'aria-label': 'Sign again: ' + p.text, on: { click: () => this.redo(i) } }, 'Sign this part again') : null,
           this.field.kind === 'choice' || this.field.kind === 'date' ? null : h('button', { type: 'button', class: 'link', 'aria-label': 'Fix the text: ' + p.text, on: { click: () => this.edit(i) } }, 'Fix the text'))));
       this.body.replaceChildren(...this.rows, this.fixed.length || this.pieces.some((p) => p.fixes || p.edited) ? this.consent() : '');
-      this.actions(['Yes, write it', () => this.accept(), 'go'], [many ? 'No, sign it all again' : 'No, sign again', () => this.redo(null), ''], ['Watch again', () => this.signBack(), 'wide']);
+      this.actions(['Yes, write it', () => this.accept(), 'go'], [many ? 'No, sign it all again' : 'No, sign again', () => this.redo(null), ''], ['Watch again', () => this.signBack(), this.field.kind === 'long' ? '' : 'wide'], this.field.kind === 'long' ? ['Add more', () => this.answer('more'), ''] : null);
     }
     consent() {
       return h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: Boolean(this.teach), on: { change: (e) => { this.teach = e.target.checked; } } }), 'Share my fix with Sign-Speak, so it reads ASL better. My words go with it.');
@@ -1075,11 +1153,11 @@
       this.touch();
       if (how === 'late') this.note('The avatar did not come. Please check the words, or press Watch again.');
       this.status('done', 'Is that right?');
-      if (this.stream) { this.share(true); this.caption.replaceChildren(h('small', {}, 'Press Yes, or sign it'), 'Is that what you mean?'); this.status('turn', 'Sign YES or NO'); this.tell('check'); }
+      if (this.stream) { this.share(true); this.waiting = []; this.watchFor(800); this.caption.replaceChildren(h('small', {}, 'Press Yes, or sign it'), 'Is that what you mean?'); this.status('turn', 'Sign YES or NO'); this.tell('check'); }
     }
 
-    hearVerdict(text) {
-      const v = yesOrNo(text);
+    hearVerdict(text, sure = true) {
+      const v = sure ? yesOrNo(text) : null;
       if (v === 'yes') return this.accept(true);
       if (v === 'no') { if (this.pieces.length === 1) return this.redo(null); this.status('turn', 'Which part is wrong?'); return this.note('Press “Sign this part again” next to the part that is wrong.'); }
       this.status('turn', 'Sign YES or NO');

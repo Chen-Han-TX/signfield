@@ -1,0 +1,18 @@
+{
+  "avatar": "v2-subject-1",
+  "background": "#B7AC9C",
+  "clips": {
+    "problem": "The kitchen sink is leaking and there is water on the floor.",
+    "room": "It is in the kitchen.",
+    "started": "It started yesterday morning.",
+    "visit": "You can come on Friday.",
+    "visit-2": "I am home on Friday morning.",
+    "entry": "Yes, you can come in when I am not home.",
+    "contact": "Please text me, do not call me.",
+    "name": "My name is Dana Reyes.",
+    "heater": "The heater in the bedroom does not work. It makes a loud noise at night.",
+    "noise": "The heater makes a loud noise at night.",
+    "yes": "Yes, that is right.",
+    "no": "No, that is wrong."
+  }
+}

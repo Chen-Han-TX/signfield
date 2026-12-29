@@ -19,7 +19,7 @@ const checks = {
     const sent = seen.find((s) => s.url.endsWith('/client_secrets'));
     assert.equal(sent.init.headers['Sign-Speak-Beta'], 'sign-activity-detection');
     const s = JSON.parse(sent.init.body).session;
-    assert.equal(s.slg.avatar, 'v2-subject-3'); assert.equal(s.slr.model, 'iris.5.glance'); assert.equal(s.slg.discourse_management, false);
+    assert.equal(s.slg.avatar, 'v2-subject-3'); assert.equal(s.slr.model, 'iris.5.view'); assert.equal(s.slg.discourse_management, false);
     assert.equal(r.headers.get('cache-control'), 'no-store');
   },
   async 'watching only does not pay for recognition'() { assert.deepEqual(sessionConfig({ watch: true }).modalities, ['slg']); },

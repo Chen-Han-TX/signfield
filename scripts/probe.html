@@ -44,6 +44,7 @@ window.run=async(secret,plan)=>{
       log('>> play',s.play,'expect',JSON.stringify(s.expect));const a=performance.now();await clip.play();await new Promise(r=>clip.onended=r);log('   clip ended',((performance.now()-a)/1000).toFixed(2)+'s');const e=performance.now();
       if(s.idleAfter){await load(s.idleAfter);clip.loop=true;clip.play();}
       if(s.manual){await sleep(250);send({type:'slr.stop'});}
+      if(s.after){await sleep(600);send({type:'slr.start',preroll_frames:s.after});log('   late start, preroll',s.after);await sleep(150);send({type:'slr.stop'});}
       const m=await dn;if(m)log('   RESULT',JSON.stringify({expect:s.expect,got:m.text,conf:m.confidence,after_clip_end_s:+((performance.now()-e)/1000).toFixed(2)}));}
     if(s.send)send(s.send);
     if(s.snap)await snap(s.snap);

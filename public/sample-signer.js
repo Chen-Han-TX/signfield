@@ -5,7 +5,7 @@ window.SampleSigner = (() => {
   const W = 640, H = 480, base = new URL('clips/signer/', document.currentScript.src);
   const media = navigator.mediaDevices;
   const real = media?.getUserMedia?.bind(media);
-  let active = false, canvas, g, idle, clip, timer, playing = false;
+  let active = false, canvas, g, idle, clip, timer, playing = false, turns = {};
 
   const load = (name) => { const v = document.createElement('video'); v.muted = v.playsInline = true; v.crossOrigin = 'anonymous'; v.preload = 'auto'; v.src = new URL(name + '.mp4', base); return v; };
   function paint() {
@@ -21,8 +21,11 @@ window.SampleSigner = (() => {
   }
   document.addEventListener('signfield:turn', (e) => {
     if (!active || e.detail.step !== 'answer') return;
-    const name = e.detail.field.dataset.sample || e.detail.field.closest('[data-sample]')?.dataset.sample;
-    if (!name) return;
+    // "a b" means: a on the first try, b after that. A person also changes the sentence when it was read wrong.
+    const names = (e.detail.field.dataset.sample || e.detail.field.closest('[data-sample]')?.dataset.sample || '').split(' ').filter(Boolean);
+    if (!names.length) return;
+    const tries = (turns[names[0]] = (turns[names[0]] || 0) + 1);
+    const name = names[Math.min(tries, names.length) - 1];
     clearTimeout(timer);
     timer = setTimeout(() => play(name), 1200);
   });
@@ -32,6 +35,7 @@ window.SampleSigner = (() => {
     get state() { return { playing, clip: clip && [clip.src.split('/').pop(), clip.currentTime, clip.paused, clip.readyState], idle: idle && [idle.currentTime, idle.paused] }; },
     on() {
       active = true;
+      turns = {};
       if (!canvas) {
         canvas = Object.assign(document.createElement('canvas'), { width: W, height: H });
         g = canvas.getContext('2d', { alpha: false });

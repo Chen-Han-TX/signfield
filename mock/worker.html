@@ -87,6 +87,8 @@ class Fake {
   async begin() {
     if (this.item) return;
     const item = (this.item = eid('item_')); this.auto = true;
+    await sleep(700);
+    if (this.item !== item) return; // too short to be signing
     this.line = post('/mock/read', {});
     const a = await this.line, words = (a.text || '').split(' ');
     // Real sessions start with guesses like these, so the page has to cope with them.
@@ -94,9 +96,9 @@ class Fake {
   }
   async end() {
     const item = this.item; if (!item) return; this.item = null; this.auto = false;
-    const a = await this.line; await sleep(500);
+    const a = this.line ? await this.line : { text: '', confidence: null }; this.line = null; await sleep(500);
     const parts = a.segments || (a.text ? [a.text] : []);
-    this.emit('slr.transcript.done', { item_id: item, model: 'iris.5.glance', text: a.text, confidence: a.confidence ?? 0.9, segments: parts.map((text, i) => ({ id: eid('seg_'), start: i * 2, end: i * 2 + 2, text })) });
+    this.emit('slr.transcript.done', { item_id: item, model: 'iris.5.glance', text: a.text, confidence: a.confidence, segments: parts.map((text, i) => ({ id: eid('seg_'), start: i * 2, end: i * 2 + 2, text })) });
     this.emit('usage.update', { usage: { input_seconds: 4 } });
   }
   stop(reason, code) {

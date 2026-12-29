@@ -28,10 +28,11 @@ export function sessionConfig({ avatar, model, watch } = {}) {
   return {
     modalities: ['slr', 'slg'],
     slr: {
-      model: model || 'iris.5.glance',
+      model: model || 'iris.5.view',
       fps: 30,
       interim: { model: 'iris.5.glimpse', rate_hz: 3 },
-      sign_activity_detection: { enabled: true, autotrigger: true },
+      // The widget opens and closes each stretch of signing itself, and uses this as a second opinion.
+      sign_activity_detection: { enabled: true, autotrigger: false },
     },
     slg,
   };
@@ -67,7 +68,7 @@ export function kvStore(kv) {
  *   SESSIONS_PER_HOUR   per visitor, default 12
  *   SESSIONS_PER_DAY    per visitor, default 40
  *   CREDIT_CAP          stop minting once this many credits were used in 30 days (default 330)
- *   SLR_MODEL           recognition model, default iris.5.glance
+ *   SLR_MODEL           recognition model, default iris.5.view
  *   SIGN_SPEAK_BASE     another API base, for the local mock
  */
 export function createHandler(env, { store = memoryStore(), fetch: f = (...a) => fetch(...a), now = () => Date.now() } = {}) {
