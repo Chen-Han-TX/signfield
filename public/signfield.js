@@ -923,9 +923,14 @@
     async startCamera() {
       if (this.stream?.active) return true;
       if (!navigator.mediaDevices?.getUserMedia) { this.cameraTrouble('This page cannot use a camera.'); return false; }
+      const run = this.run;
       try {
-        this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: 'user' } });
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: 'user' } });
+        // Permission can arrive after Close, or after a new field has opened.
+        if (run !== this.run) { stream.getTracks().forEach((track) => track.stop()); return false; }
+        this.stream = stream;
       } catch (e) {
+        if (run !== this.run) return false;
         this.cameraTrouble(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it in your browser, then try again.' : e.name === 'NotFoundError' ? 'I cannot find a camera.' : 'Another app may be using the camera.');
         return false;
       }
