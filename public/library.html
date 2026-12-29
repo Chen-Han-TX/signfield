@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library card, Fernside Public Library</title>
+<style>
+/* An ordinary older page with its own loud styles, to show that SignField leaves them alone and they leave it alone. */
+body{font:16px/1.5 Georgia,"Times New Roman",serif;margin:0;color:#222;background:#fff}
+button{background:#2b5d34;color:#fff;border:0;padding:12px 22px;font:bold 16px Georgia,serif;text-transform:uppercase}
+.head{background:#2b5d34;color:#fff;padding:14px 20px}.head b{font-size:24px}
+.wrap{max-width:620px;margin:0 auto;padding:20px}
+table{width:100%;border-collapse:collapse}td{padding:9px 6px;vertical-align:top}td:first-child{width:200px}
+input[type=text],input[type=email],input[type=password],select,textarea{width:100%;box-sizing:border-box;font:16px Georgia,serif;padding:9px;border:1px solid #888}
+.small{font-size:14px;color:#444}
+@media(max-width:520px){td,td:first-child{display:block;width:auto;padding:4px 0}}
+</style>
+</head>
+<body>
+<div class="head"><b>Fernside Public Library</b><br>Get a library card</div>
+<div class="wrap">
+<p class="small">This is a made-up library. The only change to the page is one script line at the bottom.</p>
+<form onsubmit="event.preventDefault();document.getElementById('ok').hidden=false">
+<table>
+<tr><td><label for="n">Full name *</label></td><td><input type="text" id="n" name="n" autocomplete="name"></td></tr>
+<tr><td><label for="e">Email *</label></td><td><input type="email" id="e" name="e"></td></tr>
+<tr><td><label for="b">Which branch will you use?</label></td><td><select id="b"><option value="">--</option><option>Main Street</option><option>Riverside</option><option>North Hill</option></select></td></tr>
+<tr><td>What do you want to borrow?</td><td>
+<label><input type="radio" name="k" value="books"> Books</label><br><label><input type="radio" name="k" value="movies"> Movies</label><br><label><input type="radio" name="k" value="tools"> Tools</label></td></tr>
+<tr><td><label for="w">Is there anything we should know?</label></td><td><textarea id="w" rows="4"></textarea></td></tr>
+<tr><td><label for="p">Choose a password</label></td><td><input type="password" id="p"><span class="small">No ASL button here. SignField skips passwords.</span></td></tr>
+</table>
+<p><button>Get my card</button></p><p id="ok" hidden>Thank you. This is a demo, so nothing was sent.</p>
+</form>
+<p class="small"><a href="./">Back to the repair form</a></p>
+</div>
+<script src="signfield.js"></script>
+</body>
+</html>

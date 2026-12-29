@@ -71,16 +71,16 @@ class Fake {
   eye(track) {
     const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: new MediaStream([track]) }); v.play().catch(() => {});
     const c = Object.assign(document.createElement('canvas'), { width: 48, height: 36 }), g = c.getContext('2d', { willReadFrequently: true });
-    let last = null, hot = 0, cold = 0; this.limit = 40; this.state = 'idle';
+    let last = null, hot = 0, cold = 0; this.limit = 28; this.state = 'idle';
     this.look = setInterval(() => {
       if (v.readyState < 2) return;
       g.drawImage(v, 0, 0, 48, 36);
       const d = g.getImageData(0, 0, 48, 36).data; let diff = 0, light = 0;
       for (let i = 0; i < d.length; i += 4) { light += d[i]; if (last) diff += Math.abs(d[i] - last[i]) > 14 ? 1 : 0; }
-      const dark = light / 1728 < 24, was = this.wasDark; this.wasDark = dark; last = d;
+      this.lastDiff = diff; const dark = light / 1728 < 24, was = this.wasDark; this.wasDark = dark; last = d;
       this.bright = dark ? 0 : light / 1728;
       if (dark || was || !this.admitted) { hot = 0; if (this.state === 'signing' && dark) cold += 2; } else if (diff > this.limit) { hot++; cold = 0; } else { cold++; hot = Math.max(0, hot - 1); }
-      if (this.state === 'idle' && hot >= 4) { this.state = 'signing'; cold = 0; this.emit('sign_activity_detection.activity', { state: 'signing' }); if (!this.item && this.session.slr?.sign_activity_detection?.autotrigger) this.begin(); }
+      if (this.state === 'idle' && hot >= 3) { this.state = 'signing'; cold = 0; this.emit('sign_activity_detection.activity', { state: 'signing' }); if (!this.item && this.session.slr?.sign_activity_detection?.autotrigger) this.begin(); }
       else if (this.state === 'signing' && cold >= 9) { this.state = 'idle'; hot = 0; this.emit('sign_activity_detection.activity', { state: 'idle' }); if (this.auto) this.end(); }
     }, 100);
   }

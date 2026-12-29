@@ -114,7 +114,7 @@ export function startMock({ port = 8788 } = {}) {
       if (p === '/mock/log') return send(200, log);
       if (p === '/mock/do') { give(JSON.parse(raw)); return send(200, { ok: true }); }
       if (p === '/mock/next') {
-        const job = jobs.shift() || await new Promise((ok) => { waiters.push(ok); const t = setTimeout(() => { const i = waiters.indexOf(ok); if (i >= 0) { waiters.splice(i, 1); ok({ type: 'nothing' }); } }, 20000); req.on('close', () => clearTimeout(t)); });
+        const job = jobs.shift() || await new Promise((ok) => { waiters.push(ok); const t = setTimeout(() => { const i = waiters.indexOf(ok); if (i >= 0) { waiters.splice(i, 1); ok({ type: 'nothing' }); } }, 20000); res.on('close', () => { clearTimeout(t); const i = waiters.indexOf(ok); if (i >= 0) waiters.splice(i, 1); }); });
         return send(200, job);
       }
       if (p === '/mock/answer') { const b = JSON.parse(raw); calls.get(b.id)?.answer(b.sdp); return send(200, {}); }

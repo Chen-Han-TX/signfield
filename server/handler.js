@@ -78,12 +78,20 @@ export function createHandler(env, { store = memoryStore(), fetch: f = (...a) =>
   const cap = num(env.CREDIT_CAP, 330);
   const allowed = String(env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
 
-  const upstream = (path, init = {}) =>
-    f(base + path, {
-      ...init,
-      headers: { Authorization: `Bearer ${env.SIGN_SPEAK_API_KEY}`, 'Content-Type': 'application/json', ...init.headers },
-      signal: AbortSignal.timeout(15000),
-    });
+  // A dropped connection is tried twice more. A client secret that nobody uses costs nothing.
+  const upstream = async (path, init = {}) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await f(base + path, {
+          ...init,
+          headers: { Authorization: `Bearer ${env.SIGN_SPEAK_API_KEY}`, 'Content-Type': 'application/json', ...init.headers },
+          signal: AbortSignal.timeout(8000),
+        });
+      } catch (e) {
+        if (attempt === 2) throw e;
+      }
+    }
+  };
 
   return async function handle(request) {
     const url = new URL(request.url);

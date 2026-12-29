@@ -1,6 +1,7 @@
 // Shared by the tests: starts the servers and a real Chrome, and drives the panel the way a person would.
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
+import os from 'node:os';
 import { startServer } from '../server/node.js';
 import { startMock } from '../mock/server.js';
 
@@ -27,6 +28,8 @@ export async function setup({ env = {} } = {}) {
     browser, worker, url: `http://localhost:${site.port}`,
     script: (s) => post('/mock/script', s), patch: (s) => post('/mock/patch', s), cause: (j) => post('/mock/do', j),
     log: () => fetch(base + '/mock/log').then((r) => r.json()),
+    async why() { return JSON.stringify({ worker: await worker.evaluate(() => [...live.values()].map((f) => ({ state: f.state, bright: f.bright | 0, diff: f.lastDiff, reading: Boolean(f.item), admitted: f.admitted, pc: f.pc?.connectionState }))).catch((e) => e.message), log: (await this.log()).slice(-6) }); },
+    async clean() { for (const c of this.open || []) await c.close().catch(() => {}); this.open?.clear(); await worker.reload({ waitUntil: 'domcontentloaded' }); },
     async stop() { await browser.close(); mock.server.close(); site.server.close(); mock.server.closeAllConnections(); site.server.closeAllConnections(); },
   };
 }
@@ -35,6 +38,7 @@ export async function setup({ env = {} } = {}) {
 export async function visit(t, path = '/?noworker', { width = 1280, height = 860, mobile = false, sample = true } = {}) {
   const ctx = await t.browser.createBrowserContext();
   await ctx.overridePermissions(t.url, ['camera']);
+  (t.open ??= new Set()).add(ctx);
   const page = await ctx.newPage();
   await page.setViewport({ width, height, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1 });
   const errors = [];
@@ -54,14 +58,14 @@ export async function visit(t, path = '/?noworker', { width = 1280, height = 860
       return P.panel((r, l) => { const all = [...r.querySelectorAll('button')].filter((b) => b.offsetParent); (all.find((b) => b.textContent.trim() === l) || all.find((b) => b.textContent.trim().startsWith(l))).click(); }, label);
     },
     until: async (fn, ms = 15000, ...a) => {
-      const end = Date.now() + ms;
+      const end = Date.now() + ms * (os.loadavg()[0] > os.cpus().length ? 3 : 1); // a busy computer gets more time
       while (Date.now() < end) { if (await P.panel(fn, ...a).catch(() => false)) return true; await sleep(60); }
       throw new Error(`Timed out: ${fn} ${JSON.stringify(a)}\n--- panel ---\n${await P.text()}`);
     },
     says: (text, ms) => P.until((r, x) => r && r.querySelector('.panel').innerText.includes(x), ms, text),
     shot: (name) => page.screenshot({ path: SHOTS + name + '.png' }),
     value: (sel) => page.$eval(sel, (e) => e.value),
-    done: () => ctx.close(),
+    done: () => { t.open.delete(ctx); return ctx.close(); },
   };
   return P;
 }

@@ -5,33 +5,33 @@ window.SampleSigner = (() => {
   const W = 640, H = 480, base = new URL('clips/signer/', document.currentScript.src);
   const media = navigator.mediaDevices;
   const real = media?.getUserMedia?.bind(media);
-  let active = false, canvas, g, idle, clip, timer, playing = false, turns = {};
+  let active = false, canvas, g, idle, clip, timer, playing = false;
 
   const load = (name) => { const v = document.createElement('video'); v.muted = v.playsInline = true; v.crossOrigin = 'anonymous'; v.preload = 'auto'; v.src = new URL(name + '.mp4', base); return v; };
   function paint() {
     const v = playing && clip.readyState > 1 ? clip : idle;
     if (v.readyState > 1) g.drawImage(v, 0, 0, W, H);
   }
-  async function play(name) {
+  async function play(name, retry = true) {
     const next = load(name);
-    next.onended = () => { playing = false; };
+    next.onended = () => { if (clip === next) playing = false; };
     clip = next;
-    await next.play().then(() => { playing = true; }, () => {});
+    await Promise.race([next.play().then(() => { if (clip === next) playing = true; }, () => {}), new Promise((r) => setTimeout(r, 3000))]);
+    if (clip === next && !playing && retry) return play(name, false); // a busy computer can stall a video
   }
   document.addEventListener('signfield:turn', (e) => {
     if (!active || e.detail.step !== 'answer') return;
     const name = e.detail.field.dataset.sample || e.detail.field.closest('[data-sample]')?.dataset.sample;
     if (!name) return;
-    const at = (turns[name] = (turns[name] || 0) + 1);
     clearTimeout(timer);
-    timer = setTimeout(() => play(at % 2 === 0 && canvas.dataset.second === name ? name + '-2' : name), 1200);
+    timer = setTimeout(() => play(name), 1200);
   });
 
   return {
-    play,
+    play: (name) => play(name),
+    get state() { return { playing, clip: clip && [clip.src.split('/').pop(), clip.currentTime, clip.paused, clip.readyState], idle: idle && [idle.currentTime, idle.paused] }; },
     on() {
       active = true;
-      turns = {};
       if (!canvas) {
         canvas = Object.assign(document.createElement('canvas'), { width: W, height: H });
         g = canvas.getContext('2d', { alpha: false });
