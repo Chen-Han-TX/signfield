@@ -113,7 +113,7 @@ In live sessions the same Friday clip came back as Wednesday most times, once as
 - We have not measured how well it reads real people, in real rooms, with real cameras.
 - The avatar can sign a word wrong. That is why the words are always on screen as well.
 - Signing YES or NO works, but short answers are misread more often than long ones. The buttons always work.
-- Tested in Chrome on a Mac, at desktop and phone sizes. Not tested in Safari, in Firefox, or on a real phone.
+- Tested on the real API in Chrome, in Firefox, and in WebKit (Safari's engine), on one Mac, with the sample signer. Not tested in the Safari app itself or on a real phone.
 
 ## What it is not for
 
