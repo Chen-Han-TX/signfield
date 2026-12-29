@@ -34,8 +34,9 @@ for k,i in jobs.items():
         time.sleep(1)
     d=j['output']['duration_sec']
     # The live avatar stands 32 px further right and 10 px higher than the rendered one. Line them up.
-    fit=f"fps=30,scale=640:-2,pad=672:ih:32:0:color=0x{spec['background'][1:]},crop=640:480:0:31,format=yuv420p,setsar=1,settb=1/30"
+    # The rendered clip stops on the last sign. Hold it for a moment, or that sign is lost in the fade.
+    HOLD=0.35; fit=f"fps=30,scale=640:-2,pad=672:ih:32:0:color=0x{spec['background'][1:]},crop=640:480:0:31,format=yuv420p,setsar=1,tpad=stop_mode=clone:stop_duration={HOLD},settb=1/30"
     f=(f"[0:v]fps=30,format=yuv420p,setsar=1,trim=0:0.9,setpts=PTS-STARTPTS,settb=1/30[a];[1:v]{fit}[b];[0:v]fps=30,format=yuv420p,setsar=1,trim=0:1.6,setpts=PTS-STARTPTS,settb=1/30[c];"
-       f"[a][b]xfade=duration=0.2:offset=0.7[x];[x][c]xfade=duration=0.25:offset={0.7+d-0.3:.3f}[v]")
+       f"[a][b]xfade=duration=0.2:offset=0.7[x];[x][c]xfade=duration=0.2:offset={0.7+d+HOLD-0.22:.3f}[v]")
     subprocess.run(['ffmpeg','-v','error','-y','-i',f'{out}/idle.mp4','-i',raw,'-filter_complex',f,'-map','[v]','-c:v','libx264','-crf','19','-preset','slow','-pix_fmt','yuv420p','-movflags','+faststart',f'{out}/{k}.mp4'],check=True)
     os.remove(raw); print(k,round(d,2),'s signed',flush=True)

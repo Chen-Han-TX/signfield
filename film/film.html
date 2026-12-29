@@ -1,0 +1,113 @@
+<!doctype html><meta charset="utf-8"><title>film</title>
+<style>
+@font-face{font-family:Archivo;src:url(/public/fonts/archivo.woff2);font-weight:400 800;font-stretch:75% 125%}
+:root{--ink:#18222b;--sky:#d3e1e3;--brick:#9e3f30;--slip:#fffdf4;--yellow:#f2c14e;--teal:#8fc9c1}
+*{box-sizing:border-box;margin:0}
+body{width:1920px;height:1080px;overflow:hidden;background:var(--sky);color:var(--ink);font:500 48px/1.2 Archivo;position:relative}
+body>*{position:absolute}
+#pic{left:0;top:0}
+#wash{left:0;top:0;height:1080px;background:var(--sky);border-right:4px solid var(--ink)}
+.big{font-weight:800;font-stretch:88%;letter-spacing:-.02em;line-height:1}
+#cap{left:60px;bottom:88px;max-width:950px;background:var(--ink);color:#fff;font-weight:600;font-size:50px;line-height:1.2;padding:16px 26px 19px;text-wrap:balance}
+#tag{left:60px;bottom:34px;background:var(--slip);border:2px solid var(--ink);font-weight:600;font-size:27px;line-height:1;padding:9px 14px 10px}
+#cut{left:60px;top:36px;background:var(--yellow);border:3px solid var(--ink);font-weight:700;font-size:34px;line-height:1;padding:11px 18px 13px}
+#notes{left:60px;top:120px;width:940px}
+.note{margin-bottom:44px}
+.note small{display:block;font-size:42px;font-weight:600;margin-bottom:6px}
+.note b{display:block;font-size:150px}
+.note b.two{font-size:96px}
+.note.bad b{color:var(--brick)}
+.card{inset:0}
+.mid p{text-wrap:balance}
+.mid{position:absolute;left:150px;right:150px;top:50%;transform:translateY(-50%)}
+.code{position:absolute;left:0;right:0;top:0;background:var(--ink);color:#fff;font:600 35px/1 Menlo,monospace;padding:52px 60px 54px;white-space:pre;border-bottom:4px solid var(--ink)}
+.code i{font-style:normal;color:var(--yellow)}
+.box{position:absolute;border:4px solid var(--ink);background:var(--slip);padding:28px 34px}
+.box h3{font-weight:800;font-stretch:88%;font-size:58px;line-height:1.05;letter-spacing:-.01em}
+.box p{font-size:36px;line-height:1.3;font-weight:500;margin-top:10px}
+svg{position:absolute;inset:0}
+</style>
+<body><canvas id="pic" width="1920" height="1080"></canvas><div id="wash"></div><div id="card" class="card"></div>
+<div id="notes"></div><div id="cut">wait cut</div><div id="tag">Real recording, real Sign-Speak API. The signer is an avatar, not a person.</div><div id="cap"></div>
+<script type="module">
+import { SHOTS, TOTAL, cues, hold } from '/film/edit.js';
+const $ = (s) => document.querySelector(s), g = $('#pic').getContext('2d'); g.imageSmoothingQuality = 'high';
+const [lines, times, takes] = await Promise.all(['/film/lines.json', '/film/voice/times.json', '/work/takes.json'].map((u) => fetch(u).then((r) => r.json())));
+const CUES = hold(cues(lines, times));
+const clamp = (x) => Math.max(0, Math.min(1, x)), ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); }, show = (t, from, len = .3) => ease((t - from) / len);
+const store = new Map();
+async function img(url) { let p = store.get(url); if (!p) { p = fetch(url).then((r) => { if (!r.ok) throw Error(url); return r.blob(); }).then(createImageBitmap); store.set(url, p); if (store.size > 40) { const k = store.keys().next().value; store.get(k).then((b) => b.close()); store.delete(k); } } return p; }
+const frame = (take, t) => { const n = Math.max(1, Math.min(takes[take].n, Math.round(t * 30) + 1)); return img(`/work/${take}/${String(n).padStart(5, '0')}.jpg`); };
+const mix = (a, b, k) => a + (b - a) * k;
+function camera(list, t) { if (!list) return { z: 1, ax: 1, ay: 0 }; let a = list[0], b = a; for (const k of list) { if (k[0] <= t) a = b = k; else { b = k; break; } } const k = a === b ? 0 : ease((t - a[0]) / (b[0] - a[0])); return { z: mix(a[1].z, b[1].z, k), ax: mix(a[1].ax, b[1].ax, k), ay: mix(a[1].ay, b[1].ay, k) }; }
+function draw(pic, c) { const W = pic.width, H = pic.height, w = W / c.z, h = H / c.z; g.drawImage(pic, (W - w) * c.ax, (H - h) * c.ay, w, h, 0, 0, 1920, 1080); }
+const NOTES = { told: ['We told the signer to sign', 'Friday', ''], read: ['It read, 99% sure', 'Wednesday', 'bad'], no: ['The signer says', 'No', ''], told2: ['Signed another way', 'The day after Thursday', 'two'], read2: ['It read', 'Friday, January 1', 'two'], yes: ['The signer says', 'Yes', ''], read6: ['It read, 99% sure', 'Wednesday,<br>January 6', 'bad'] };
+
+const note = (n, k) => { const [a, b, c] = NOTES[n]; return `<div class="note ${/bad/.test(c) ? 'bad' : ''}" style="opacity:${k}"><small>${a}</small><b class="big ${/two/.test(c) ? 'two' : ''}">${b}</b></div>`; };
+const CARDS = {
+  async open(t) { // the page as it is without the one line
+    const p = await img('/work/plain.jpg'), k = ease((t - 2.2) / 4.2);
+    draw(p, { z: mix(1, 1.55, k), ax: mix(0, .06, k), ay: mix(0, .03, k) });
+    if (t % 1.06 < .6) { const z = mix(1, 1.55, k), ax = mix(0, .06, k), ay = mix(0, .03, k), s = 1.5 * z, W = 1280, H = 720; g.fillStyle = '#18222b'; const x = (takes.caret.x - (W - W / z) * ax) * s, y = (takes.caret.y - (H - H / z) * ay) * s; g.fillRect(x, y, 2 * s, takes.caret.h * s); }
+    return '';
+  },
+  async first(t) { const a = show(t, .3), b = show(t, 4.2); return `<div class="mid big" style="font-size:118px;line-height:1.08"><p style="opacity:${a}">Many Deaf people have ASL as a first language.</p><p style="opacity:${b};margin-top:44px;color:var(--brick)">English comes second.</p></div>`; },
+  async line(t) {
+    const on = t > 3.2, code = `<script src="https://signfield.lighter-relay.workers.dev/signfield.js"></` + `script>`, n = Math.floor(clamp((t - .35) / 1.7) * code.length);
+    draw(await img('/work/plain.jpg'), { z: 1, ax: 0, ay: 0 });
+    if (on) { g.globalAlpha = show(t, 3.2, .15); draw(await img('/work/with.jpg'), { z: 1, ax: 0, ay: 0 }); g.globalAlpha = 1; }
+    const pop = clamp((t - 3.2) / .55), rings = on && pop < 1 ? takes.buttons.map((b) => { const o = 4 + 26 * ease(pop); return `<rect x="${b.x * 1.5 - o}" y="${b.y * 1.5 - o}" width="${b.w * 1.5 + 2 * o}" height="${b.h * 1.5 + 2 * o}" fill="none" stroke="#f2c14e" stroke-width="${9 * (1 - pop)}"/>`; }).join('') : '';
+    const at = `translateY(${(-160 * (1 - show(t, 0, .35))).toFixed(1)}px)`, esc = code.slice(0, n).replaceAll('<', '&lt;').replace(/("[^"]*"?)/, '<i>$1</i>');
+    return `<svg viewBox="0 0 1920 1080">${rings}</svg><div class="code" style="transform:${at}">${esc}${t < 2.4 && t % .7 < .4 ? '|' : '&nbsp;'}</div>`;
+  },
+  async replay(t) { // the same sign-back again, bigger, at its real speed
+    const p = await frame('main', Math.min(42.45 + t, 47.2)); g.drawImage(p, 1690, 262, 612, 575, 1080, 0, 1150, 1080); g.fillStyle = '#18222b'; g.fillRect(1074, 0, 6, 1080);
+    return `<div style="position:absolute;left:60px;top:120px">${['told', 'read6'].map((n) => note(n, 1)).join('')}</div><div id="again" style="position:absolute;right:40px;top:36px;background:var(--slip);border:3px solid var(--ink);font-weight:700;font-size:34px;line-height:1;padding:11px 18px 13px">played again</div>`;
+  },
+  async phone(t) { // the three steps of one recording, next to each other
+    const h = 960, w = h * 390 / 844; for (const [i, from] of [2.2, 8.0, 14.3].entries()) { const p = await frame('phone', from + t), x = 520 + i * (w + 22); g.drawImage(p, x, 60, w, h); g.lineWidth = 7; g.strokeStyle = '#18222b'; g.strokeRect(x - 3, 57, w + 6, h + 6); }
+    return '';
+  },
+  async how(t) {
+    const a = show(t, .3), r = show(t, .7), s = show(t, 3.2), v = show(t, 6.0);
+    const arrow = (x1, y1, x2, y2, k, dash = '') => `<g opacity="${k}"><path d="M${x1} ${y1}H${mix(x1, x2, k)}" stroke="#18222b" stroke-width="9" ${dash}/><path d="M${x2} ${y2}l${x2 > x1 ? '-30 -19v38z' : '30 -19v38z'}" fill="#18222b"/></g>`;
+    const move = (y, from, to, k) => k < 1 ? '' : [0, 1, 2].map((i) => { const q = ((t * .55 + i / 3) % 1); return `<rect x="${mix(from, to, q) - 13}" y="${y - 10}" width="26" height="20" fill="#9e3f30" opacity="${Math.sin(q * Math.PI)}"/>`; }).join('');
+    return `<div class="box" style="left:100px;top:110px;width:560px;height:540px;opacity:${a}"><h3>Your browser</h3><p>Any web form, plus one file: signfield.js</p><p style="margin-top:26px">It turns a sentence into a date, a choice, or text, and writes it only after your yes.</p></div>
+      <div class="box" style="left:1160px;top:110px;width:660px;height:250px;background:${r > .5 ? 'var(--teal)' : 'var(--slip)'};opacity:${a}"><h3>IRIS 5</h3><p>Sign-Speak. Reads the signing while you sign.</p></div>
+      <div class="box" style="left:1160px;top:400px;width:660px;height:250px;background:${s > .5 ? 'var(--yellow)' : 'var(--slip)'};opacity:${a}"><h3>slg.3 avatar</h3><p>Sign-Speak. Signs the question, and signs your answer back.</p></div>
+      <div class="box" style="left:1160px;top:700px;width:660px;height:128px;padding:22px 34px;opacity:${v}"><h3 style="font-size:42px">Our server</h3><p style="margin-top:2px;font-size:32px">One-use keys. No video.</p></div>
+      <svg viewBox="0 0 1920 1080">${arrow(664, 200, 1150, 200, r)}${arrow(1156, 290, 670, 290, r)}${arrow(664, 480, 1150, 480, s)}${arrow(1156, 570, 670, 570, s)}${move(200, 690, 1110, r)}${move(570, 1130, 710, s)}
+      <path d="M380 654V764H1150" fill="none" stroke="#18222b" stroke-width="6" stroke-dasharray="12 9" opacity="${v}"/><g font-family="Archivo" font-weight="600" font-size="36" text-anchor="middle" fill="#18222b"><text x="905" y="176" opacity="${r}">your video</text><text x="915" y="336" opacity="${r}">English, with a score</text><text x="905" y="456" opacity="${s}">your answer</text><text x="915" y="616" opacity="${s}">ASL</text></g></svg>`;
+  },
+  async honest(t) { const p = (txt, at, c = '') => `<p style="opacity:${show(t, at)};margin-bottom:50px;${c}">${txt}</p>`; return `<div class="mid big" style="font-size:100px;line-height:1.08;text-wrap:balance">${p('No Deaf person has tested this yet.', .4, 'color:var(--brick)')}${p('That comes next, before we build more.', 3.2)}${p("And it's for small daily things, not medical or legal ones.", 6.2)}</div>`; },
+  async end(t) { // the avatar signing the first answer back, as recorded
+    const p = await frame('main', Math.min(18.3 + t, 22.6)); g.drawImage(p, 1690, 270, 612, 575, 1080, 0, 1150, 1080); g.fillStyle = '#18222b'; g.fillRect(1074, 0, 6, 1080);
+    return `<div class="big" style="position:absolute;left:100px;top:210px"><p style="font-size:206px">SignField</p><p style="font-size:41px;font-weight:600;font-stretch:92%;letter-spacing:0;margin-top:44px">signfield.lighter-relay.workers.dev</p></div>`;
+  },
+};
+window.TOTAL = TOTAL; window.CUES = CUES.map(({ shot, ...c }) => c);
+window.tick = async (T) => {
+  const s = SHOTS.findLast((x) => x.start <= T + 1e-6), t = T - s.start;
+  g.fillStyle = '#d3e1e3'; g.fillRect(0, 0, 1920, 1080);
+  let left = null, html = '';
+  if (s.take) {
+    const src = s.from + Math.max(0, t - (s.hold || 0)), pic = await frame(s.take, src);
+    for (let i = 1; i < 5; i++) frame(s.take, src + i / 30).catch(() => {});
+    { const c = camera(s.cam, t); draw(pic, c); if (s.note && c.z > 1) left = { x: (1680 - (2560 - 2560 / c.z)) * 1920 / (2560 / c.z), k: ease((c.z - 1) * 3 / .8) }; }
+  } else html = await CARDS[s.id](t);
+  $('#card').innerHTML = html;
+  $('#wash').style.cssText = left ? `width:${left.x}px;opacity:${left.k}` : 'display:none';
+  $('#notes').innerHTML = left ? s.note.filter((n) => t >= n[0]).map((n) => note(n[1], n[0] ? show(t, n[0]) * left.k : 1)).join('') : '';
+  $('#cut').style.opacity = s.cut ? Math.min(show(t, 0, .12), 1 - show(t, 1.5, .3)) : 0;
+  $('#tag').style.display = (s.take && s.take !== 'error' && s.take !== 'library') || s.id === 'phone' ? '' : 'none'; $('#tag').style.maxWidth = $('#cap').style.maxWidth = s.id === 'phone' ? '420px' : ''; $('#cap').style.bottom = s.id === 'phone' ? '170px' : '';  $('#tag').style.lineHeight = s.id === 'phone' ? 1.2 : 1;
+  const c = CUES.find((q) => T >= q.start && T < q.end), written = /first|honest/.test(s.id || '');
+  $('#cap').style.display = c && !written ? '' : 'none'; if (c && !written) { const e = $('#cap'), r = document.createRange(); e.style.width = 'auto'; e.innerHTML = c.text.replace(/Sign-Speak('s)?/g, '<span style="white-space:nowrap">$&</span>'); r.selectNodeContents(e); const q = [...r.getClientRects()], rows = q.map((a) => q.filter((b) => Math.abs(b.top - a.top) < 20)).map((l) => Math.max(...l.map((b) => b.right)) - Math.min(...l.map((b) => b.left))); e.style.width = Math.ceil(Math.max(...rows)) + 54 + 'px'; }
+};
+window.thumb = async () => {
+  await tick(0); for (const q of ['#wash', '#notes', '#cut', '#tag', '#cap']) $(q).style.display = 'none';
+  g.fillStyle = '#f2c14e'; g.fillRect(0, 0, 1920, 1080);
+  g.drawImage(await frame('main', takes.thumb || 42.95), 1690, 236, 660, 466, 900, 0, 1530, 1080);
+  $('#card').innerHTML = `<div style="position:absolute;left:0;top:0;bottom:0;width:1010px;background:var(--slip);border-right:8px solid var(--ink)"></div><div class="big" style="position:absolute;left:76px;top:120px;width:920px"><p style="font-size:62px;letter-spacing:0">Told to sign</p><p style="font-size:236px">Friday</p><p style="font-size:62px;letter-spacing:0;margin-top:64px">It read</p><p style="font-size:206px;font-stretch:80%;color:var(--brick)">Wednesday</p><p style="font-size:66px;letter-spacing:-.005em;margin-top:84px;font-stretch:92%;line-height:1.1">SignField signs it back,<br>so you catch it.</p></div>`;
+};
+await document.fonts.load('800 40px Archivo'); await document.fonts.load('600 40px Archivo'); await document.fonts.ready; window.ready = true;
+</script>

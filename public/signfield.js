@@ -309,7 +309,7 @@
         }
         this.url = new URL(answer.headers.get('Location'), base).href;
         if (this.state === 'closed') return this.hangup();
-        await pc.setRemoteDescription({ type: 'answer', sdp: await answer.text() });
+        await pc.setRemoteDescription({ type: 'answer', sdp: quickStart(await answer.text()) });
         this.trickle();
         this.guard = setTimeout(() => { if (this.state === 'connecting') this.fail({ code: 'timeout' }); }, 12000);
         this.limit = setTimeout(() => this.fail({ code: 'paused' }), cfg.maxSeconds * 1000);
@@ -369,9 +369,9 @@
         case 'sign_activity_detection.activity': this.on('activity', m.state); break;
         case 'slr.transcript.delta': this.on('guess', m); break;
         case 'slr.transcript.done': this.on('answer', m); break;
-        case 'slg.render.started': if (this.job) { this.job.got += letters(m.text); this.job.live = true; this.arm(9000); this.job.onsentence(m.text.replace(/\bF-R-I\b/g, 'Friday')); } break;
+        case 'slg.render.started': if (this.job) { this.job.items.add(m.item_id); this.job.got += letters(m.text); this.job.live = true; this.arm(9000); this.job.onsentence(m.text.replace(/\bF-R-I\b/g, 'Friday')); } break;
         case 'slg.render.done':
-          if (!this.job) break;
+          if (!this.job?.items.has(m.item_id)) break; // the end of something we cut off before
           if (m.status === 'canceled' || this.job.got >= this.job.want * 0.9) this.finish(m.status === 'canceled' ? 'canceled' : 'done');
           else this.arm(6000);
           break;
@@ -404,10 +404,12 @@
       list = list.map(spellFriday);
       if (this.job) { this.send({ type: 'slg.cancel' }); this.finish('canceled'); }
       return new Promise((ok) => {
-        this.job = { ok, onsentence, got: 0, want: letters(list.join('')) };
-        this.arm(15000);
+        const job = (this.job = { ok, onsentence, items: new Set(), got: 0, want: letters(list.join('')) });
         // The avatar waits for the end of a sentence. Without a full stop it would keep waiting.
-        for (const text of list) this.send({ type: 'slg.render', text: /[.?!]$/.test(text) ? text : text + '.' });
+        const ask = () => { for (const text of list) this.send({ type: 'slg.render', text: /[.?!]$/.test(text) ? text : text + '.' }); };
+        ask();
+        // It starts within 4 seconds. Now and then it never does: then ask once more.
+        job.timer = setTimeout(() => { if (this.job !== job) return; this.send({ type: 'slg.cancel' }); ask(); this.arm(12000); }, 7000);
       });
     }
     hush() { if (this.job) { this.send({ type: 'slg.cancel' }); this.finish('canceled'); } }
@@ -426,6 +428,11 @@
     }
   }
   const spelledOut = (f) => (f.kind === 'tel' ? 'Signed numbers' : f.kind === 'email' ? 'Signed email addresses' : f.isName ? 'Spelled names' : null);
+  /** Chrome starts at 300 kbps and climbs slowly, so the first signs of an answer arrive as a blur. Start higher. */
+  const quickStart = (sdp) => sdp.replace(/(m=video \S+ \S+ (\d+)[^]*?)(?=m=|$)/, (all, part, pt) => {
+    const line = new RegExp(`a=fmtp:${pt} [^\\r\\n]*`);
+    return line.test(part) ? part.replace(line, (l) => l + ';x-google-start-bitrate=800') : part.replace(new RegExp(`a=rtpmap:${pt} [^\\r\\n]*\\r?\\n`), (l) => l + `a=fmtp:${pt} x-google-start-bitrate=800\r\n`);
+  });
   const letters = (t) => String(t).replace(/[^a-z0-9]/gi, '').length;
 
   /* ------------------------------------------------------------------ *
@@ -629,6 +636,7 @@
     .main{position:absolute;left:0;top:var(--bar);width:100%;height:calc(100% - var(--bar))}
     video{transform:scaleX(-1);object-fit:cover;background:#22292d}
     .pip{position:absolute;right:10px;top:calc(var(--bar) + 10px);width:116px;height:92px;border:2px solid var(--ink);background:var(--tone);z-index:2}
+    [data-yours] .pip{width:188px;height:149px} [data-yours][data-view=check] canvas{width:calc(100% - 184px)}
     .stage[data-view=answer]{display:flex;flex-direction:column;padding-top:var(--bar);background:var(--ask)}
     [data-view=answer] canvas{position:static;flex:1 1 0;min-height:96px;width:100%;height:auto;border:0;background:none}
     [data-view=answer] video{position:static;flex:0 1 auto;width:100%;height:auto;min-height:0;max-height:calc(100% - 96px);object-fit:contain;border-top:2px solid var(--ink)}
@@ -674,13 +682,14 @@
       .panel{border-left:0} h2{font-size:21px;padding:9px 14px} .stage{min-height:200px}
       .body{padding:12px 14px 0} .acts{padding:10px 14px} footer{padding:7px 14px 9px;font-size:13px}
       li{font-size:13px}
+      [data-yours] .pip{width:150px;height:119px} [data-yours][data-view=check] canvas{width:100%}
     }
     @media (max-height:640px){
       header{min-height:38px} h2{font-size:17px;padding:6px 14px;text-wrap:pretty}
       .stage{flex:1 1 130px;min-height:130px} .body{flex:0 0 auto;max-height:36%;padding-top:8px} .body p{margin-bottom:6px} .body p.quiet{font-size:14px;line-height:1.3}
       .row{margin-bottom:4px} .row strong{font-size:18px}
       :host{--bar:25px} .chip{font-size:14px;padding:0 14px}
-      .pip{width:84px;height:66px;top:33px;right:8px} .again{top:33px;right:8px;width:84px;min-height:36px}
+      .pip{width:84px;height:66px;top:33px;right:8px} [data-yours] .pip{width:120px;height:95px} [data-yours][data-view=check] canvas{width:calc(100% - 116px)} .again{top:33px;right:8px;width:84px;min-height:36px}
       .acts{gap:8px;padding:8px 14px} .acts button{min-height:44px;font-size:16px;padding:6px 8px}
       .caption{font-size:17px;padding:6px 14px} footer{font-size:12px;line-height:1.3;padding:5px 14px 6px}
     }
@@ -949,6 +958,7 @@
       const text = (this.stream && cfg.cameraName ? cfg.cameraName + ' ' : '') + (this.sharing ? 'Camera on. Video is going to Sign-Speak to be read.' : this.stream ? 'Camera paused. No video is being sent.' : 'Camera off.');
       this.foot.replaceChildren(h('span', {}, text, this.sharing && this.blurry && h('b', { role: 'status' }, 'Slow connection. Your video is blurry, so I may read it wrong.')));
       this.mirror.hidden = !this.stream;
+      this.stage.toggleAttribute('data-yours', this.sharing); // your turn: see yourself bigger
     }
 
     /* ---- small drawing helpers ---- */

@@ -1,0 +1,22 @@
+[
+ ["open", ["Your sink is leaking. Your landlord has a form.", "And the form wants English."]],
+ ["first", ["Many Deaf people have ASL as a first language.", "English comes second."], ["Many Deaf people have A S L as a first language.", "English comes second."]],
+ ["line", ["SignField is one line of code.", "It puts an ASL button on every field."], ["Sign Field is one line of code.", "It puts an A S L button on every field."]],
+ ["ask", ["Press it, and an avatar signs the question."]],
+ ["sign", ["Then you sign your answer.", "Our signer here is an avatar, not a person.", "It goes through the same live reading as a camera."]],
+ ["back", ["Now it signs your answer back.", "You say yes. Only then is it written."]],
+ ["day", ["Now the part that matters.", "Which day can they come?"]],
+ ["friday", ["We told our signer to sign Friday."]],
+ ["wednesday", ["It came back as Wednesday. 99% sure.", "In English text, that is easy to miss.", "In ASL, with the date, you see it."], ["It came back as Wednesday. Ninety-nine percent sure.", "In English text, that is easy to miss.", "In A S L, with the date, you see it."]],
+ ["which", ["Was it signed wrong, or read wrong?", "The software can't tell. You can."]],
+ ["no", ["So our signer says: that's not correct."]],
+ ["again", ["And signs it another way: the day after Thursday."]],
+ ["right", ["It checks again. Friday, January 1.", "Yes. Now it's right."], ["It checks again. Friday, January first.", "Yes. Now it's right."]],
+ ["choice", ["A sentence becomes what the form needs.", "“Please text me” becomes a choice."], ["A sentence becomes what the form needs.", "Please text me, becomes a choice."]],
+ ["error", ["Errors can be signed, too."]],
+ ["phone", ["It fits a phone screen."]],
+ ["old", ["And here is a page that never planned for ASL.", "Add the line, and the buttons appear."], ["And here is a page that never planned for A S L.", "Add the line, and the buttons appear."]],
+ ["how", ["IRIS 5 reads the signing live.", "Sign-Speak's avatar signs it back.", "The video goes straight to Sign-Speak, never through our server."], ["Iris five reads the signing live.", "Sign Speak's avatar signs it back.", "The video goes straight to Sign Speak, never through our server."]],
+ ["honest", ["No Deaf person has tested this yet.", "That comes next, before we build more.", "And it's for small daily things, not medical or legal ones."]],
+ ["end", ["SignField. Answer in ASL.", "See it signed back."], ["Sign Field. Answer in A S L.", "See it signed back."]]
+]

@@ -14,7 +14,7 @@ CREDIT_CAP = "330"
 ALLOWED_ORIGINS = "*"   # so the bookmark button works on other sites; list your own sites in real use
 
 # Set the key once with:  npx wrangler secret put SIGN_SPEAK_API_KEY
-# For limits that hold across all Workers, add a KV namespace:
-# [[kv_namespaces]]
-# binding = "LIMITS"
-# id = "..."
+# Limits that hold across all Workers
+[[kv_namespaces]]
+binding = "LIMITS"
+id = "3a3e1265eb9a42b397052e2b70d0598c"

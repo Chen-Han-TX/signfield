@@ -223,6 +223,18 @@ const tests = {
     assert.ok(await p.value('#problem')); await p.page.keyboard.press('Escape');
     assert.equal(await p.page.evaluate(() => document.querySelector('signfield-panel').hidden), true); await p.done();
   },
+  async 'missed: the avatar is asked again when it does not come'() {
+    await t.script({ answers: [S('It is in the kitchen.')] });
+    const p = await visit(t);
+    await answerASL(p, '#room');
+    await p.says('I see you signing', 20000); await t.cause({ type: 'deaf' });
+    await p.until((r) => r.querySelector('.stage').dataset.view === 'check', 30000);
+    await p.says('This is what I read', 20000); await p.says('Sign YES or NO', 20000);
+    assert.ok(!(await p.text()).includes('did not come'));
+    const pip = await p.panel((r) => { const a = r.querySelector('.pip').getBoundingClientRect(), b = r.querySelector('canvas').getBoundingClientRect(); return { w: a.width, gap: a.left - b.right }; });
+    assert.ok(pip.w > 180 && pip.gap > -20, 'your own picture is big when it is your turn, and does not hide the avatar ' + JSON.stringify(pip));
+    await p.done();
+  },
   async 'errors and the receipt can be seen in ASL'() {
     await t.script({});
     const p = await visit(t);
