@@ -1,5 +1,6 @@
 // Builds the film from the takes, the voice and edit.js.
 //   node film/cut.mjs                       film/signfield-demo.mp4, thumb.jpg, captions.srt
+//   node film/cut.mjs sound                 only the voice again, on the picture that is there
 //   node film/cut.mjs sheet OUT.jpg [every] [from] [to]    a contact sheet instead (COLS=5)
 // The film is a page (film.html) that draws any moment you ask for. Each frame is a screenshot sent straight to ffmpeg.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -11,7 +12,7 @@ import puppeteer from 'puppeteer-core';
 import { CHROME } from '../test/lib.mjs';
 const here = import.meta.dirname, root = path.join(here, '..'), FPS = 30;
 const work = process.env.WORK || path.join(here, 'takes', 'work'); fs.mkdirSync(work, { recursive: true });
-const sheet = process.argv[2] === 'sheet', thumbOnly = process.argv[2] === 'thumb', ff = (...a) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a]);
+const sheet = process.argv[2] === 'sheet', thumbOnly = process.argv[2] === 'thumb', soundOnly = process.argv[2] === 'sound', ff = (...a) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a]);
 
 // 1. Every take as pictures, 30 a second. Nothing is sped up: a picture stays until the next one was really shown.
 const takes = {};
@@ -65,6 +66,7 @@ try {
       ff(...args, '-filter_complex', graph, '-map', '[v]', '-ac', '2', tmp + '/v.wav');
       const loud = (f, af) => { const s = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', f, '-af', af + ',ebur128=peak=true', '-f', 'null', '-']).stderr.toString().split('Summary:').pop(); return { I: +s.match(/I:\s+(-?[\d.]+)/)[1], TP: +s.match(/Peak:\s+(-?[\d.]+)/)[1] }; };
       const gain = -16 - loud(tmp + '/v.wav', 'anull').I, chain = `volume=${gain.toFixed(2)}dB,alimiter=limit=0.8:attack=3:release=80:level=false`;
+      if (soundOnly) { ff('-i', here + '/signfield-demo.mp4', '-i', tmp + '/v.wav', '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-af', chain, '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', tmp + '/film.mp4'); fs.copyFileSync(tmp + '/film.mp4', here + '/signfield-demo.mp4'); console.log('new sound, loudness', loud(here + '/signfield-demo.mp4', 'anull')); } else {
       // 5. The picture.
       const enc = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(FPS), '-i', '-', '-i', tmp + '/v.wav', '-vf', 'scale=in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p', '-af', chain, '-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-g', '60', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', '-t', String(N / FPS), tmp + '/film.mp4'], { stdio: ['pipe', 'inherit', 'inherit'] });
       const done = new Promise((r) => enc.on('close', r)), t0 = Date.now();
@@ -72,6 +74,7 @@ try {
       enc.stdin.end(); if (await done) throw Error('ffmpeg failed');
       fs.copyFileSync(tmp + '/film.mp4', here + '/signfield-demo.mp4');
       console.log(total.toFixed(2), 's, loudness', loud(here + '/signfield-demo.mp4', 'anull'));
+      }
     }
     await p.evaluate(() => thumb()); fs.writeFileSync(tmp + '/t.jpg', await p.screenshot({ type: 'jpeg', quality: 97 })); ff('-i', tmp + '/t.jpg', '-vf', 'scale=1280:720:flags=lanczos', '-q:v', '2', here + '/thumb.jpg');
   }

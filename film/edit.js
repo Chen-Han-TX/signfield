@@ -3,7 +3,7 @@
 // say: [line key, part, seconds into the shot]. The captions are the words that are spoken, at the same moment.
 const RIGHT = { z: 4 / 3, ax: 1, ay: 0 }, FULL = { z: 1, ax: 1, ay: 0 };
 export const SHOTS = [
-  { id: 'hook', dur: 2.8 },
+  { id: 'hook', dur: 3.9 },
   { id: 'open', dur: 7.1, say: [['open', 0, .5], ['open', 1, 4.6]] },
   { id: 'first', dur: 6.1, say: [['first', 0, .4], ['first', 1, 4.3]] },
   { id: 'line', dur: 6.7, say: [['line', 0, .4], ['line', 1, 3.1]] },

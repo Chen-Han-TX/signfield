@@ -8,7 +8,7 @@
  ["day", ["Now the part that matters.", "Which day can they come?"]],
  ["friday", ["We told our signer to sign Friday."]],
  ["wednesday", ["It came back as Wednesday. 99% sure.", "In English text, that is easy to miss.", "In ASL, with the date, you see it."], ["It came back as Wednesday. Ninety-nine percent sure.", "In English text, that is easy to miss.", "In A S L, with the date, you see it."]],
- ["which", ["Was it signed wrong, or read wrong?", "The software can't tell. You can."]],
+ ["which", ["Was it signed wrong, or read wrong?", "The software can't tell. You can."], ["Was it signed wrong, or red wrong?", "The software can't tell. You can."]],
  ["no", ["So our signer says: that's not correct."]],
  ["again", ["And signs it another way: the day after Thursday."]],
  ["right", ["It checks again. Friday, January 1.", "Yes. Now it's right."], ["It checks again. Friday, January first.", "Yes. Now it's right."]],
