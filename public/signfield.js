@@ -381,7 +381,7 @@
     }
 
     arm(ms) { clearTimeout(this.job.timer); const job = this.job; job.timer = setTimeout(() => { if (this.job === job) this.finish('late'); }, ms); }
-    finish(how) { const job = this.job; this.job = null; clearTimeout(job.timer); setTimeout(() => job.ok(how), how === 'done' ? 250 : 0); }
+    finish(how) { const job = this.job; this.job = null; clearTimeout(job.timer); setTimeout(() => job.ok(how), how === 'done' ? 900 : 0); /* the picture runs behind the news: let the last sign finish */ }
 
     /** On a slow line the browser shrinks the camera picture until the signing is a blur. Say so, do not guess. */
     async measure() {

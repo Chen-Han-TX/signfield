@@ -54,7 +54,6 @@ try {
     for (let t = from; t <= to; t += every) { await tick(t); fs.writeFileSync(`${tmp}/s${String(k++).padStart(4, '0')}.jpg`, await p.screenshot({ type: 'jpeg', quality: 88 })); }
     ff('-start_number', '0', '-i', tmp + '/s%04d.jpg', '-vf', `scale=${Math.floor(2000 / cols / 2) * 2}:-2,tile=${cols}x${Math.ceil(k / cols)}:padding=4`, '-frames:v', '1', '-q:v', '3', process.argv[3]); console.log(k, 'pictures of', total.toFixed(2), 's');
   } else {
-    await p.evaluate(() => thumb()); fs.writeFileSync(tmp + '/t.jpg', await p.screenshot({ type: 'jpeg', quality: 97 })); ff('-i', tmp + '/t.jpg', '-vf', 'scale=1280:720:flags=lanczos', '-q:v', '2', here + '/thumb.jpg');
     if (!thumbOnly) {
       // 3. Captions as a file too, for players that can show them.
       const clock = (t) => { const ms = Math.round(t * 1000); return `${String(Math.floor(ms / 3600000)).padStart(2, '0')}:${String(Math.floor(ms / 60000) % 60).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`; };
@@ -74,5 +73,6 @@ try {
       fs.copyFileSync(tmp + '/film.mp4', here + '/signfield-demo.mp4');
       console.log(total.toFixed(2), 's, loudness', loud(here + '/signfield-demo.mp4', 'anull'));
     }
+    await p.evaluate(() => thumb()); fs.writeFileSync(tmp + '/t.jpg', await p.screenshot({ type: 'jpeg', quality: 97 })); ff('-i', tmp + '/t.jpg', '-vf', 'scale=1280:720:flags=lanczos', '-q:v', '2', here + '/thumb.jpg');
   }
 } catch (e) { console.log(e.stack); code = 1; } finally { await b.close(); srv.close(); srv.closeAllConnections(); fs.rmSync(tmp, { recursive: true, force: true }); process.exit(code); }
