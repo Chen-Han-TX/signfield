@@ -208,6 +208,8 @@
     const t = tidy(text);
     if (!t) return { empty: true };
     if (field.kind === 'choice') {
+      if (/\b(?:except|anything but|anywhere but|everything but)\b/i.test(t))
+        return { choices: field.options.map((o) => ({ value: o.value, show: o.label, say: o.label })) };
       const ranked = scoreOptions(t, field.options);
       const [a, b] = ranked;
       if (a && a.score > 0.55 && (!b || a.score - b.score >= 0.25)) return { value: a.value, show: a.label, say: a.label };
