@@ -1,7 +1,7 @@
 [
  ["open", ["Your sink is leaking. Your landlord has a form.", "And the form wants English."]],
  ["first", ["Many Deaf people have ASL as a first language.", "English comes second."], ["Many Deaf people have A S L as a first language.", "English comes second."]],
- ["line", ["SignField is one line of code.", "It puts an ASL button on every field."], ["Sign Field is one line of code.", "It puts an A S L button on every field."]],
+ ["line", ["SignField is one line of code.", "It adds an ASL button to your fields."], ["Sign Field is one line of code.", "It adds an A S L button to your fields."]],
  ["ask", ["Press it, and an avatar signs the question."]],
  ["sign", ["Then you sign your answer.", "Our signer here is an avatar, not a person.", "It goes through the same live reading as a camera."]],
  ["back", ["Now it signs your answer back.", "You say yes. Only then is it written."]],

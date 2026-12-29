@@ -15,7 +15,7 @@ const sheet = process.argv[2] === 'sheet', thumbOnly = process.argv[2] === 'thum
 
 // 1. Every take as pictures, 30 a second. Nothing is sped up: a picture stays until the next one was really shown.
 const takes = {};
-for (const t of ['main', 'contact', 'error', 'phone', 'library']) {
+for (const t of ['main', 'friday', 'contact', 'error', 'phone', 'library']) {
   const src = path.join(here, 'takes', t + '.webm'), dir = path.join(work, t), stamp = path.join(dir, 'done');
   if (!fs.existsSync(stamp) || fs.statSync(stamp).mtimeMs < fs.statSync(src).mtimeMs) { fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true }); ff('-i', src, '-vf', `fps=30:start_time=0,scale=${t === 'phone' ? '780:1688' : '2560:1440'}:in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:out_range=pc,format=yuvj420p`, '-q:v', '2', path.join(dir, '%05d.jpg')); fs.writeFileSync(stamp, ''); console.log(t, 'unpacked'); }
   takes[t] = { n: fs.readdirSync(dir).filter((f) => f.endsWith('.jpg')).length };

@@ -45,6 +45,10 @@ const NOTES = { told: ['We told the signer to sign', 'Friday', ''], read: ['It r
 
 const note = (n, k) => { const [a, b, c] = NOTES[n]; return `<div class="note ${/bad/.test(c) ? 'bad' : ''}" style="opacity:${k}"><small>${a}</small><b class="big ${/two/.test(c) ? 'two' : ''}">${b}</b></div>`; };
 const CARDS = {
+  async hook(t) { // the moment the film is about, first: the sign for the day it read
+    const p = await frame('friday', 67.1 + t); g.drawImage(p, 1860, 262, 447, 524, 1080, 0, 840, 985); g.fillStyle = '#18222b'; g.fillRect(1080, 980, 840, 100); g.fillRect(1074, 0, 6, 1080);
+    return `<div style="position:absolute;left:60px;top:150px">${note('told', 1)}${note('read', show(t, .7, .15))}</div><p style="position:absolute;left:1120px;bottom:22px;color:#fff;font-weight:600;font-size:46px">The avatar signs what it read</p>`;
+  },
   async open(t) { // the page as it is without the one line
     const p = await img('/work/plain.jpg'), k = ease((t - 2.2) / 4.2);
     draw(p, { z: mix(1, 1.55, k), ax: mix(0, .06, k), ay: mix(0, .03, k) });
@@ -61,8 +65,8 @@ const CARDS = {
     return `<svg viewBox="0 0 1920 1080">${rings}</svg><div class="code" style="transform:${at}">${esc}${t < 2.4 && t % .7 < .4 ? '|' : '&nbsp;'}</div>`;
   },
   async replay(t) { // the same sign-back again, bigger, at its real speed
-    const u = 42.45 + t % 4.7, p = await frame('main', u); g.drawImage(p, 1860, 262, 447, 524, 1080, 0, 840, 985); g.fillStyle = '#18222b'; g.fillRect(1080, 980, 840, 100); g.fillStyle = '#18222b'; g.fillRect(1074, 0, 6, 1080);
-    return `<div style="position:absolute;left:60px;top:120px">${['told', 'read6'].map((n) => note(n, 1)).join('')}</div><div id="again" style="position:absolute;left:1116px;top:36px;background:var(--slip);border:3px solid var(--ink);font-weight:700;font-size:34px;line-height:1;padding:11px 18px 13px">played again</div><p style="position:absolute;left:1120px;bottom:22px;color:#fff;font-weight:600;font-size:46px">${u < 43.82 ? 'The day is Wednesday.' : 'The date is January 6.'}</p>`;
+    const u = 66.85 + t % 4.9, p = await frame('friday', u); g.drawImage(p, 1860, 262, 447, 524, 1080, 0, 840, 985); g.fillStyle = '#18222b'; g.fillRect(1080, 980, 840, 100); g.fillStyle = '#18222b'; g.fillRect(1074, 0, 6, 1080);
+    return `<div style="position:absolute;left:60px;top:120px">${['told', 'read6'].map((n) => note(n, 1)).join('')}</div><div id="again" style="position:absolute;left:1116px;top:36px;background:var(--slip);border:3px solid var(--ink);font-weight:700;font-size:34px;line-height:1;padding:11px 18px 13px">played again</div><p style="position:absolute;left:1120px;bottom:22px;color:#fff;font-weight:600;font-size:46px">${u < 68.02 ? 'The day is Wednesday.' : 'The date is January 6.'}</p>`;
   },
   async phone(t) { // the three steps of one recording, next to each other
     const h = 960, w = h * 390 / 844; for (const [i, from] of [2.2, 8.0, 14.3].entries()) { const p = await frame('phone', from + t), x = 520 + i * (w + 22); g.drawImage(p, x, 60, w, h); g.lineWidth = 7; g.strokeStyle = '#18222b'; g.strokeRect(x - 3, 57, w + 6, h + 6); }
@@ -87,7 +91,7 @@ const CARDS = {
 };
 window.TOTAL = TOTAL; window.CUES = CUES.map(({ shot, ...c }) => c);
 window.tick = async (T) => {
-  const s = SHOTS.findLast((x) => x.start <= T + 1e-6), t = T - s.start;
+  const s = SHOTS.findLast((x) => x.start <= T + 1e-6), t = Math.max(0, T - s.start);
   g.fillStyle = '#d3e1e3'; g.fillRect(0, 0, 1920, 1080);
   let left = null, html = '';
   if (s.take) {
@@ -99,14 +103,14 @@ window.tick = async (T) => {
   $('#wash').style.cssText = left ? `width:${left.x}px;opacity:${left.k}` : 'display:none';
   $('#notes').innerHTML = left ? s.note.filter((n) => t >= n[0]).map((n) => note(n[1], n[0] ? show(t, n[0]) * left.k : 1)).join('') : '';
   $('#cut').style.opacity = s.cut ? Math.min(show(t, 0, .12), 1 - show(t, 1.5, .3)) : 0;
-  $('#tag').style.display = (s.take && s.take !== 'error' && s.take !== 'library') || s.id === 'phone' ? '' : 'none'; $('#tag').style.maxWidth = $('#cap').style.maxWidth = s.id === 'phone' ? '420px' : ''; $('#cap').style.bottom = s.id === 'phone' ? '170px' : '';  $('#tag').style.lineHeight = s.id === 'phone' ? 1.2 : 1;
+  $('#tag').style.display = (s.take && s.take !== 'error' && s.take !== 'library') || /phone|hook/.test(s.id || '') ? '' : 'none'; $('#tag').style.maxWidth = $('#cap').style.maxWidth = s.id === 'phone' ? '420px' : ''; $('#cap').style.bottom = s.id === 'phone' ? '170px' : '';  $('#tag').style.lineHeight = s.id === 'phone' ? 1.2 : 1;
   const c = CUES.find((q) => T >= q.start && T < q.end), written = /first|honest/.test(s.id || '');
   $('#cap').style.display = c && !written ? '' : 'none'; if (c && !written) { const e = $('#cap'), r = document.createRange(); e.style.width = 'auto'; e.innerHTML = (c.text.length > 36 ? c.text.replace('. ', '.<br>') : c.text).replace(/Sign-Speak('s)?/g, '<span style="white-space:nowrap">$&</span>'); r.selectNodeContents(e); const q = [...r.getClientRects()], rows = q.map((a) => q.filter((b) => Math.abs(b.top - a.top) < 20)).map((l) => Math.max(...l.map((b) => b.right)) - Math.min(...l.map((b) => b.left))); e.style.width = Math.ceil(Math.max(...rows)) + 54 + 'px'; }
 };
 window.thumb = async () => {
   await tick(0); for (const q of ['#wash', '#notes', '#cut', '#tag', '#cap']) $(q).style.display = 'none';
   g.fillStyle = '#f2c14e'; g.fillRect(0, 0, 1920, 1080);
-  g.drawImage(await frame('main', takes.thumb || 43.77), 1862, 264, 443, 524, 1005, 0, 915, 1082);
+  g.drawImage(await frame('main', 43.77), 1862, 264, 443, 524, 1005, 0, 915, 1082);
   $('#card').innerHTML = `<div style="position:absolute;left:0;top:0;bottom:0;width:1010px;background:var(--slip);border-right:8px solid var(--ink)"></div><div class="big" style="position:absolute;left:76px;top:120px;width:920px"><p style="font-size:62px;letter-spacing:0">Told to sign</p><p style="font-size:236px">Friday</p><p style="font-size:62px;letter-spacing:0;margin-top:64px">It read, 99% sure</p><p style="font-size:178px;font-stretch:80%;color:var(--brick)">Wednesday</p><p style="font-size:66px;letter-spacing:-.005em;margin-top:84px;font-stretch:92%;line-height:1.1">SignField signs it back,<br>so you catch it.</p></div>`;
 };
 await document.fonts.load('800 40px Archivo'); await document.fonts.load('600 40px Archivo'); await document.fonts.ready; window.ready = true;

@@ -1,6 +1,6 @@
 # SignField
 
-**SignField lets people who prefer ASL answer web forms in ASL and check a signed version of the answer before writing it.**
+**SignField lets people answer web forms in ASL, and signs the answer back before anything is written.**
 
 ```html
 <script src="https://your-server/signfield.js"></script>
@@ -156,7 +156,7 @@ npm install    # puppeteer-core, only for the tests
 npm test       # needs Google Chrome
 ```
 
-- `test/read.mjs`: 88 checks: sentences turned into field values.
+- `test/read.mjs`: 107 checks: sentences turned into field values.
 - `test/server.mjs`: the token server: key never leaks, limits, bad input, Sign-Speak down.
 - `test/flow.mjs`: 21 walks through the page in real Chrome with real WebRTC against the stand-in: a whole form, one sentence signed again, a confident mistake, low confidence, a queue, a dropped line, a slow line, no credits, no camera, keyboard only, another site.
 - `scripts/live.mjs` does the same walk on the real API. It spends credits and always hangs up.
