@@ -1,22 +1,22 @@
 # SignField
 
-**The web keeps asking Deaf people to type in their second language. SignField lets them answer in their first, and signs the answer back before anything is written.**
+**SignField lets people who prefer ASL answer web forms in ASL and check a signed version of the answer before writing it.**
 
 ```html
 <script src="https://your-server/signfield.js"></script>
 ```
 
-That line adds an ASL button to each field of a form. Press it, and:
+That line adds an ASL button to supported fields on a form. Press it, and:
 
 1. **Question.** An avatar signs the question.
 2. **You sign.** You answer in ASL, to your camera.
-3. **Check.** The avatar signs back what was understood, and the words are shown too. Say yes, and the field is filled. Say no, and you sign again: the whole answer, or only the sentence that was wrong.
+3. **Check.** The avatar signs back what was understood, and the words are shown too. Sign or press Yes, and the field is filled. Sign or press No, and you sign again: the whole answer, or only the sentence that was wrong.
 
 ![Three screens from a live session on a phone-size page. First: the avatar signs back "The kitchen sink is leaking, and there is water on the floor." Second: it read "You can come on Monday." Third: after a NO and a new answer, it read "The day after Thursday." and shows Friday, January 1.](media/sign-back.png)
 
 *A live session. The person in the small picture is a sample signer: an avatar, not a person. It signed "Friday", SignField read "Monday" and signed that back, the signer said NO and signed it another way.*
 
-SignField never writes a value you have not confirmed, and it never submits a form.
+SignField writes after a Yes button press or a reading it recognizes as YES. Signed confirmations can be misread. SignField does not submit the form.
 
 Built for the Sign-Speak IRIS 5 Hackathon, December 2026. All of it is new work.
 
@@ -61,7 +61,7 @@ flowchart LR
 ```
 
 - **`public/signfield.js`** is the whole widget: one file, no dependencies, about 25 KB gzipped. Everything it draws is in shadow roots, so page styles and SignField do not touch each other.
-- **`server/handler.js`** is one standard `fetch(Request) -> Response` function. It trades the secret key for a one-use client secret, sets the session so a page cannot ask for a dearer one, limits visitors, and stops before the credits run out. Video never passes through it.
+- **`server/handler.js`** is one standard `fetch(Request) -> Response` function. It trades the secret key for a one-use client secret, sets the session so a page cannot ask for a dearer one, limits visitors, and checks recent usage against a spending threshold. Video never passes through it.
 - **`mock/`** is a stand-in for the Sign-Speak API with real WebRTC, used by the demo mode and the tests.
 
 What it uses from Sign-Speak:
@@ -121,7 +121,7 @@ Small daily things: a repair, a haircut, a return, a library card. It does not r
 
 - The camera is off until you press "Answer in ASL". It is paused while the avatar signs, and off when you close the panel. A red dot shows when video is being sent.
 - Video goes straight from the browser to Sign-Speak. The token server never sees it. Sign-Speak's own terms apply to it.
-- Password, card, ID number and one-time code fields never get a button.
+- Password inputs are skipped. Detection of card numbers, IDs and one-time codes depends on labels and autocomplete hints. Mark sensitive fields with `data-signfield="off"`.
 - The token server keeps a hash of the visitor's address for counting, and nothing else.
 
 ## Put it on your site
@@ -145,7 +145,7 @@ Small daily things: a repair, a haircut, a return, a library card. It does not r
 | `SIGN_SPEAK_API_KEY` | | your secret key. Only the server reads it |
 | `ALLOWED_ORIGINS` | same site only | other sites that may ask for sessions, or `*` |
 | `SESSIONS_PER_HOUR`, `SESSIONS_PER_DAY` | 12, 40 | for each visitor |
-| `CREDIT_CAP` | 330 | stop when the account has used this many credits in 30 days |
+| `CREDIT_CAP` | 330 | estimated 30-day spending threshold, checked with cached usage (not a hard cap) |
 
 On Cloudflare Workers: `npx wrangler secret put SIGN_SPEAK_API_KEY`, then `npx wrangler deploy`. `wrangler.toml` is ready. Without a KV namespace the visitor limits are counted separately in each Worker instance, so they are loose. `CREDIT_CAP` is checked against Sign-Speak's own usage numbers.
 
@@ -158,7 +158,7 @@ npm test       # needs Google Chrome
 
 - `test/read.mjs`: 88 checks: sentences turned into field values.
 - `test/server.mjs`: the token server: key never leaks, limits, bad input, Sign-Speak down.
-- `test/flow.mjs`: 20 walks through the page in real Chrome with real WebRTC against the stand-in: a whole form, one sentence signed again, a confident mistake, low confidence, a queue, a dropped line, a slow line, no credits, no camera, keyboard only, another site.
+- `test/flow.mjs`: 21 walks through the page in real Chrome with real WebRTC against the stand-in: a whole form, one sentence signed again, a confident mistake, low confidence, a queue, a dropped line, a slow line, no credits, no camera, keyboard only, another site.
 - `scripts/live.mjs` does the same walk on the real API. It spends credits and always hangs up.
 
 ## Licence

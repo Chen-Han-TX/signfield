@@ -115,10 +115,16 @@
     const t = (' ' + digits(tidy(text)).toLowerCase().replace(/[,.!?]/g, ' ').replace(/\s+/g, ' ') + ' ')
       .replace(/ (?:not|no) (?:on )?(?:sun|mon|tues|wednes|thurs|fri|satur)day /g, ' ') // "not Wednesday, Friday"
       .replace(/ (?:the )?day (after|before) (sun|mon|tues|wednes|thurs|fri|satur)day /g, (_, way, day) => ` ${WEEKDAYS[(WEEKDAYS.findIndex((n) => n.startsWith(day)) + (way === 'after' ? 1 : 6)) % 7]} `);
+    // A remaining exclusion is not a positive date. Simple corrections were handled above.
+    if (/\b(?:not|never|except|but|cannot|avoid)\b|n['’]t\b/.test(t)) return { dates: [], outside: null };
     const found = [];
     const add = (d) => { if (d && !Number.isNaN(+d) && !found.some((x) => +x === +d)) found.push(d); };
     let m;
     if ((m = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t))) add(new Date(+m[1], m[2] - 1, +m[3]));
+    const exact = (year, month, day) => {
+      const d = new Date(year, month, day);
+      return d.getFullYear() === year && d.getMonth() === month && d.getDate() === day ? d : null;
+    };
     const near = (month, day) => {
       const opts = [-1, 0, 1].map((y) => new Date(today.getFullYear() + y, month, day)).filter((d) => d.getMonth() === month);
       const fit = opts.filter((d) => (past ? d <= today : d >= today));
@@ -126,10 +132,10 @@
     };
     for (const x of t.matchAll(/ (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (?:the )?(\d{1,2})(?: (\d{4}))? /g)) {
       const mo = MONTHS.findIndex((n) => n.startsWith(x[1]));
-      if (+x[2] >= 1 && +x[2] <= 31) add(x[3] ? new Date(+x[3], mo, +x[2]) : near(mo, +x[2]));
+      if (+x[2] >= 1 && +x[2] <= 31) add(x[3] ? exact(+x[3], mo, +x[2]) : near(mo, +x[2]));
     }
     for (const x of t.matchAll(/ (\d{1,2}) (?:of )?(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[a-z]* /g)) add(near(MONTHS.findIndex((n) => n.startsWith(x[2])), +x[1]));
-    if ((m = / (\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))? /.exec(t)) && +m[1] <= 12 && +m[2] <= 31) add(m[3] ? new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], m[1] - 1, +m[2]) : near(m[1] - 1, +m[2]));
+    if ((m = / (\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))? /.exec(t)) && +m[1] <= 12 && +m[2] <= 31) add(m[3] ? exact(+m[3] < 100 ? 2000 + +m[3] : +m[3], m[1] - 1, +m[2]) : near(m[1] - 1, +m[2]));
     if (!found.length) {
       if (/ day before yesterday /.test(t)) add(addDays(today, -2));
       else if (/ yesterday | last night /.test(t)) add(addDays(today, -1));
@@ -206,8 +212,13 @@
     const t = tidy(text);
     if (!t) return { empty: true };
     if (field.kind === 'choice') {
+      if (/\b(?:except|anything but|anywhere but|everything but)\b/i.test(t))
+        return { choices: field.options.map((o) => ({ value: o.value, show: o.label, say: o.label })) };
       const ranked = scoreOptions(t, field.options);
       const [a, b] = ranked;
+      // Never turn qualified permission or a conflicting yes/no into an unconditional Yes.
+      if (a && /^yes\b/i.test(a.label) && /\b(?:only|unless|if|but|wait|no)\b/i.test(t))
+        return { choices: field.options.map((o) => ({ value: o.value, show: o.label, say: o.label })) };
       if (a && a.score > 0.55 && (!b || a.score - b.score >= 0.25)) return { value: a.value, show: a.label, say: a.label };
       const maybe = ranked.filter((o) => o.score > 0.2).slice(0, 4);
       return { choices: (maybe.length > 1 ? maybe : field.options).map((o) => ({ value: o.value, show: o.label, say: o.label })) };
@@ -220,7 +231,10 @@
       return { none: outside ? `${sayDate(outside)} is not a day you can pick here.` : 'I did not see a day. Sign a day, like “Friday” or “January 5”.' };
     }
     if (field.kind === 'number') {
-      const m = /-?\d+(\.\d+)?/.exec(digits(t).replace(/(\d),(\d{3})/g, '$1$2'));
+      const numbers = digits(t).replace(/(\d),(?=\d{3}\b)/g, '$1').match(/\d+(?:\.\d+)?/g);
+      if (numbers?.length > 1 || /\b(?:minus|negative|hundred|thousand|million|half|point|not)\b|[-−]\s*\d|\.\d+\b/.test(t.toLowerCase().replace(/(\d+)\.\d+/g, '$1')))
+        return { none: 'Please sign one number, or type it instead.' };
+      const m = numbers;
       return m ? { value: m[0], show: m[0], say: m[0] } : { none: 'I did not see a number.' };
     }
     if (field.kind === 'tel') {
@@ -247,7 +261,9 @@
     const t = words(text).join(' ').replace(/\bthat's\b/g, 'that is').replace(/\bit's\b/g, 'it is');
     if (!t || t.split(' ').length > 6) return null;
     if (NO.test(t) || /\b(not|wrong|no)\b/.test(t)) return 'no';
-    return YES.test(t) ? 'yes' : null;
+    // A positive prefix alone can introduce a correction ("Yes, but Monday").
+    const rest = t.replace(YES, '').trim();
+    return YES.test(t) && (!rest || YES.exec(rest)?.[0] === rest) ? 'yes' : null;
   }
 
   /* ------------------------------------------------------------------ *
@@ -916,9 +932,14 @@
     async startCamera() {
       if (this.stream?.active) return true;
       if (!navigator.mediaDevices?.getUserMedia) { this.cameraTrouble('This page cannot use a camera.'); return false; }
+      const run = this.run;
       try {
-        this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: 'user' } });
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: 'user' } });
+        // Permission can arrive after Close, or after a new field has opened.
+        if (run !== this.run) { stream.getTracks().forEach((track) => track.stop()); return false; }
+        this.stream = stream;
       } catch (e) {
+        if (run !== this.run) return false;
         this.cameraTrouble(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it in your browser, then try again.' : e.name === 'NotFoundError' ? 'I cannot find a camera.' : 'Another app may be using the camera.');
         return false;
       }

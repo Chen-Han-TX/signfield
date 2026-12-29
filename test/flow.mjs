@@ -168,7 +168,19 @@ const tests = {
     await t.script({});
     const p = await visit(t, '/?noworker', { sample: false });
     await p.page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError')); });
-    await answerASL(p, '#problem'); await p.says('The camera is blocked'); await p.shot('blocked'); await p.done();
+    await answerASL(p, '#problem'); await p.says('The camera is blocked'); await p.shot('blocked');
+    await p.page.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = () => new Promise((resolve) => { window.grant = resolve; });
+    });
+    await p.press('Try again');
+    assert.equal(await p.page.evaluate(async () => {
+      SignField.close();
+      const stream = document.createElement('canvas').captureStream();
+      window.grant(stream);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return stream.active;
+    }), false, 'late permission must not leave the camera running');
+    await p.done();
   },
   async 'idle: hangs up by itself, and goes on when asked'() {
     await t.script({});
