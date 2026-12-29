@@ -222,7 +222,10 @@
       return { none: outside ? `${sayDate(outside)} is not a day you can pick here.` : 'I did not see a day. Sign a day, like “Friday” or “January 5”.' };
     }
     if (field.kind === 'number') {
-      const m = /-?\d+(\.\d+)?/.exec(digits(t).replace(/(\d),(\d{3})/g, '$1$2'));
+      const numbers = digits(t).replace(/(\d),(?=\d{3}\b)/g, '$1').match(/\d+(?:\.\d+)?/g);
+      if (numbers?.length > 1 || /\b(?:minus|negative|hundred|thousand|million|half|point|not)\b|[-−]\s*\d|\.\d+\b/.test(t.toLowerCase().replace(/(\d+)\.\d+/g, '$1')))
+        return { none: 'Please sign one number, or type it instead.' };
+      const m = numbers;
       return m ? { value: m[0], show: m[0], say: m[0] } : { none: 'I did not see a number.' };
     }
     if (field.kind === 'tel') {
